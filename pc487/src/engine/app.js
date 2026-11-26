@@ -166,6 +166,7 @@ function createScene(engine, canvas) {
         scene,
     );
     applyCameraMode(camera, "forest");
+    camera.targetScreenOffset = new BABYLON.Vector2(0.7, 0);
     camera.checkCollisions = true;
     camera.collisionRadius = new BABYLON.Vector3(0.6, 0.6, 0.6);
     camera.wheelDeltaPercentage = 0.01;
@@ -440,19 +441,26 @@ function createTestControls(sceneState) {
         grantPistol() {
             if (!sceneState.itemSystem.hasItem("pistol")) {
                 sceneState.itemSystem.inventory.push({ id: "pistol", label: "Pistol" });
-                sceneState.playerController.equipItem("pistol");
-                updateInventoryHud(sceneState.itemSystem.inventory);
+                sceneState.itemSystem.equipWeapon("pistol", { silent: true });
             }
         },
         grantStick() {
             if (!sceneState.itemSystem.hasItem("stick")) {
                 sceneState.itemSystem.inventory.push({ id: "stick", label: "Stick" });
-                sceneState.playerController.equipItem("stick");
-                updateInventoryHud(sceneState.itemSystem.inventory);
+                sceneState.itemSystem.equipWeapon("stick", { silent: true });
             }
         },
         grantRocks(amount = 5) {
             sceneState.itemSystem.addRocks(amount);
+        },
+        cycleWeapon() {
+            sceneState.itemSystem.cycleWeapon();
+        },
+        equipWeapon(itemId) {
+            return sceneState.itemSystem.equipWeapon(itemId, { silent: true });
+        },
+        get activeWeaponId() {
+            return sceneState.itemSystem.getActiveWeaponId();
         },
         enterVehicle() {
             sceneState.playerController.setActive(false);
@@ -512,13 +520,18 @@ function createTestControls(sceneState) {
     };
 }
 
-function updateInventoryHud(inventory) {
+function updateInventoryHud(snapshot) {
     const inventorySlot = document.querySelector("#inventory-slot");
+    const equippedSlot = document.querySelector("#equipped-slot");
 
-    if (!inventorySlot) {
+    if (!inventorySlot || !equippedSlot) {
         return;
     }
 
+    const inventory = Array.isArray(snapshot) ? snapshot : snapshot.inventory;
+    const equippedLabel = Array.isArray(snapshot) ? "Empty" : snapshot.equippedLabel;
+
+    equippedSlot.textContent = `Equipped: ${equippedLabel ?? "Empty"}`;
     inventorySlot.textContent = inventory.length > 0
         ? inventory.map((item) => item.label).join(", ")
         : "Empty";
@@ -943,6 +956,7 @@ function createBrushClump(scene, spec) {
     root.size = {
         width: spec.width * 1.12,
         depth: spec.width * 1.12,
+        height: 5.2,
     };
     return root;
 }
@@ -956,6 +970,7 @@ function createMudBog(scene, spec, material) {
     bog.size = {
         width: spec.width,
         depth: spec.depth,
+        height: 0.2,
     };
     return bog;
 }
@@ -988,6 +1003,7 @@ function createTree(scene, spec) {
     root.size = {
         width: spec.canopy * 0.82,
         depth: spec.canopy * 0.82,
+        height: spec.height + spec.canopy * 1.8,
     };
     return root;
 }
@@ -1016,6 +1032,7 @@ function createBoulder(scene, name, x, z, scale, material) {
     boulder.size = {
         width: scale * 1.25,
         depth: scale * 0.86,
+        height: scale * 0.56,
     };
     return boulder;
 }

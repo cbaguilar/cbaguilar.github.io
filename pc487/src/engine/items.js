@@ -7,6 +7,7 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
     const input = createInputState();
     const inventory = [];
     let rockAmmo = 0;
+    let equippedWeaponId = null;
     const pickups = [
         createStickPickup(scene, new BABYLON.Vector3(-6, 0.72, 10)),
         createRockPickup(scene, new BABYLON.Vector3(13, 0.55, 5)),
@@ -30,11 +31,96 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
         return snapshot;
     }
 
+    function getAvailableWeaponIds() {
+        return ["pistol", "rock", "stick"].filter((weaponId) => (
+            weaponId === "rock" ? rockAmmo > 0 : inventory.some((item) => item.id === weaponId)
+        ));
+    }
+
+    function getWeaponLabel(itemId) {
+        if (itemId === "pistol") {
+            return "Pistol";
+        }
+
+        if (itemId === "rock") {
+            return `Rocks x${rockAmmo}`;
+        }
+
+        if (itemId === "stick") {
+            return "Stick";
+        }
+
+        return "Empty";
+    }
+
+    function equipWeapon(itemId, options = {}) {
+        const availableWeaponIds = getAvailableWeaponIds();
+
+        if (!availableWeaponIds.includes(itemId)) {
+            return false;
+        }
+
+        equippedWeaponId = itemId;
+        playerController.equipItem(itemId);
+        notifyInventory();
+
+        if (!options.silent) {
+            onPromptChange(`Equipped ${getWeaponLabel(itemId)}`, { holdMs: 800 });
+        }
+
+        return true;
+    }
+
+    function equipFallbackWeapon() {
+        const availableWeaponIds = getAvailableWeaponIds();
+
+        if (availableWeaponIds.length === 0) {
+            if (!equippedWeaponId) {
+                return;
+            }
+
+            equippedWeaponId = null;
+            playerController.equipItem(null);
+            notifyInventory();
+            return;
+        }
+
+        if (!availableWeaponIds.includes(equippedWeaponId)) {
+            equipWeapon(availableWeaponIds[0], { silent: true });
+        }
+    }
+
+    function cycleWeapon() {
+        const availableWeaponIds = getAvailableWeaponIds();
+
+        if (availableWeaponIds.length <= 1) {
+            if (availableWeaponIds.length === 1) {
+                equipWeapon(availableWeaponIds[0]);
+            }
+            return;
+        }
+
+        const currentIndex = Math.max(0, availableWeaponIds.indexOf(equippedWeaponId));
+        const nextWeaponId = availableWeaponIds[(currentIndex + 1) % availableWeaponIds.length];
+        equipWeapon(nextWeaponId);
+    }
+
     function notifyInventory() {
-        onInventoryChange(getInventorySnapshot());
+        const availableWeaponIds = getAvailableWeaponIds();
+        onInventoryChange({
+            inventory: getInventorySnapshot(),
+            equippedWeaponId,
+            equippedLabel: getWeaponLabel(equippedWeaponId),
+            canSwapWeapons: availableWeaponIds.length > 1,
+        });
+        input.setSwapAvailable(playerController.active && availableWeaponIds.length > 1);
     }
 
     const observer = scene.onBeforeRenderObservable.add(() => {
+        if (input.consumeSwap()) {
+            cycleWeapon();
+        }
+
         updatePickups({
             playerController,
             audioSystem,
@@ -49,8 +135,10 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
                 rockAmmo = nextRockAmmo;
             },
             notifyInventory,
+            equipWeapon,
             onPromptChange,
         });
+        equipFallbackWeapon();
     });
 
     notifyInventory();
@@ -60,6 +148,16 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
         get rockAmmo() {
             return rockAmmo;
         },
+        get equippedWeaponId() {
+            equipFallbackWeapon();
+            return equippedWeaponId;
+        },
+        getActiveWeaponId() {
+            equipFallbackWeapon();
+            return equippedWeaponId;
+        },
+        cycleWeapon,
+        equipWeapon,
         hasItem(itemId) {
             if (itemId === "rock") {
                 return rockAmmo > 0;
@@ -69,6 +167,7 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
         },
         addRocks(amount) {
             rockAmmo = Math.min(ROCK_AMMO_MAX, rockAmmo + amount);
+            equipFallbackWeapon();
             notifyInventory();
         },
         consumeRock() {
@@ -207,7 +306,7 @@ function createRockSource(scene, position, scale) {
     };
 }
 
-function updatePickups({ playerController, audioSystem, pickups, rockSources, input, inventory, getRockAmmo, setRockAmmo, notifyInventory, onPromptChange }) {
+function updatePickups({ playerController, audioSystem, pickups, rockSources, input, inventory, getRockAmmo, setRockAmmo, notifyInventory, equipWeapon, onPromptChange }) {
     if (!playerController.active) {
         onPromptChange("");
         input.setPickupAvailable(false);
@@ -243,6 +342,7 @@ function updatePickups({ playerController, audioSystem, pickups, rockSources, in
 
         const nextRockAmmo = Math.min(ROCK_AMMO_MAX, rockAmmo + 2);
         setRockAmmo(nextRockAmmo);
+        equipWeapon("rock", { silent: true });
         audioSystem.playEquipGun();
         notifyInventory();
         onPromptChange(`Gathered rocks (${nextRockAmmo}/${ROCK_AMMO_MAX})`, { holdMs: 900 });
@@ -262,9 +362,10 @@ function updatePickups({ playerController, audioSystem, pickups, rockSources, in
 
     if (nearbyPickup.id === "rock") {
         setRockAmmo(Math.min(ROCK_AMMO_MAX, getRockAmmo() + 1));
+        equipWeapon("rock", { silent: true });
     } else {
         inventory.push({ id: nearbyPickup.id, label: nearbyPickup.label });
-        playerController.equipItem(nearbyPickup.id);
+        equipWeapon(nearbyPickup.id, { silent: true });
     }
 
     audioSystem.playEquipGun();
@@ -329,16 +430,28 @@ function createGunMesh(scene, name) {
 
 function createInputState() {
     let pickupRequested = false;
+    let swapRequested = false;
     const mobilePickupButton = document.querySelector("#mobile-pickup");
+    const mobileSwapButton = document.querySelector("#mobile-swap-weapon");
 
     function onKeyDown(event) {
         if (event.code === "KeyF" && !event.repeat) {
             pickupRequested = true;
         }
+
+        if (event.code === "KeyQ" && !event.repeat) {
+            swapRequested = true;
+        }
     }
 
     function onMobilePickup(event) {
         pickupRequested = true;
+        event.preventDefault();
+    }
+
+    function onMobileSwap(event) {
+        swapRequested = true;
+        event.stopPropagation();
         event.preventDefault();
     }
 
@@ -348,10 +461,19 @@ function createInputState() {
         mobilePickupButton.addEventListener("pointerdown", onMobilePickup);
     }
 
+    if (mobileSwapButton) {
+        mobileSwapButton.addEventListener("pointerdown", onMobileSwap);
+    }
+
     return {
         setPickupAvailable(isAvailable) {
             if (mobilePickupButton) {
                 mobilePickupButton.classList.toggle("is-visible", isAvailable);
+            }
+        },
+        setSwapAvailable(isAvailable) {
+            if (mobileSwapButton) {
+                mobileSwapButton.classList.toggle("is-visible", isAvailable);
             }
         },
         consumePickup() {
@@ -359,11 +481,20 @@ function createInputState() {
             pickupRequested = false;
             return requested;
         },
+        consumeSwap() {
+            const requested = swapRequested;
+            swapRequested = false;
+            return requested;
+        },
         dispose() {
             window.removeEventListener("keydown", onKeyDown);
 
             if (mobilePickupButton) {
                 mobilePickupButton.removeEventListener("pointerdown", onMobilePickup);
+            }
+
+            if (mobileSwapButton) {
+                mobileSwapButton.removeEventListener("pointerdown", onMobileSwap);
             }
         },
     };
@@ -385,6 +516,16 @@ export function createEquippedStickMesh(scene) {
     stick.material = makeMaterial(scene, "equippedStickWood", 0.34, 0.2, 0.09);
     stick.rotation.x = BABYLON.Tools.ToRadians(15);
     return stick;
+}
+
+export function createEquippedRockMesh(scene) {
+    const rock = BABYLON.MeshBuilder.CreateSphere("equippedRock", {
+        diameter: 0.34,
+        segments: 7,
+    }, scene);
+    rock.material = makeMaterial(scene, "equippedRockStone", 0.34, 0.33, 0.3);
+    rock.scaling.set(1.12, 0.78, 0.95);
+    return rock;
 }
 
 function addBox(scene, parent, name, size, position, material) {

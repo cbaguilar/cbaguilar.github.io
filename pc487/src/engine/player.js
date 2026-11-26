@@ -1,4 +1,4 @@
-import { createEquippedGunMesh, createEquippedStickMesh } from "./items.js";
+import { createEquippedGunMesh, createEquippedRockMesh, createEquippedStickMesh } from "./items.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
 const PLAYER_HEIGHT = 2;
@@ -9,6 +9,8 @@ const PLAYER_MODEL_FILE = "player.glb";
 const WALK_CYCLE_SPEED = 9;
 const SHOOT_POSE_SECONDS = 0.16;
 const PLAYER_COLLISION_RADIUS = 0.48;
+const JUMP_SPEED = 8.5;
+const GRAVITY = 24;
 
 export function createPlayerController({ scene, camera, collisionWorld, terrainWorld = null }) {
     const mesh = createPlayerMesh(scene);
@@ -18,6 +20,9 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
     let active = true;
     let controlsEnabled = true;
     let noclip = false;
+    mesh.metadata.verticalVelocity = 0;
+    mesh.metadata.grounded = true;
+    mesh.metadata.jumpWasPressed = false;
 
     mesh.position.set(0, PLAYER_HALF_HEIGHT, 0);
     loadPlayerModel(scene, mesh);
@@ -54,10 +59,15 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
             active = nextActive;
             mesh.setEnabled(nextActive);
             movement.copyFromFloats(0, 0, 0);
+            if (!nextActive) {
+                mesh.metadata.verticalVelocity = 0;
+                mesh.metadata.grounded = true;
+            }
         },
         setControlsEnabled(nextEnabled) {
             controlsEnabled = nextEnabled;
             movement.copyFromFloats(0, 0, 0);
+            if (!nextEnabled) mesh.metadata.verticalVelocity = 0;
         },
         setCutscenePose(poseName) {
             applyCutscenePose(mesh, poseName);
@@ -149,6 +159,10 @@ async function loadPlayerModel(scene, proxyMesh) {
         }
 
         proxyMesh.metadata.fallbackModel.setEnabled(false);
+        proxyMesh.metadata.animationGroups = result.animationGroups ?? [];
+        proxyMesh.metadata.animationByName = new Map(proxyMesh.metadata.animationGroups.map((group) => [group.name.toLowerCase(), group]));
+        proxyMesh.metadata.activeAnimation = null;
+        proxyMesh.metadata.animationGroups.forEach((group) => group.stop());
     } catch (error) {
         console.warn("Failed to import optional player model; using block humanoid.", error);
     }
@@ -260,19 +274,26 @@ function makeMaterial(scene, name, r, g, b) {
 }
 
 function equipItem({ scene, playerModel, itemId }) {
-    if (!playerModel?.rightHandSocket || !["pistol", "stick"].includes(itemId)) {
+    if (!playerModel?.rightHandSocket) {
         return;
     }
 
     if (playerModel.equippedMesh) {
         playerModel.equippedMesh.dispose(false, true);
+        playerModel.equippedMesh = null;
+    }
+
+    if (!["pistol", "stick", "rock"].includes(itemId)) {
+        return;
     }
 
     const item = itemId === "pistol"
         ? createEquippedGunMesh(scene)
-        : createEquippedStickMesh(scene);
+        : itemId === "rock"
+            ? createEquippedRockMesh(scene)
+            : createEquippedStickMesh(scene);
     item.parent = playerModel.rightHandSocket;
-    item.position.set(0.02, -0.04, 0.16);
+    item.position.set(0.02, itemId === "rock" ? -0.34 : -0.04, itemId === "rock" ? 0.08 : 0.16);
     item.rotation.y = BABYLON.Tools.ToRadians(itemId === "pistol" ? 4 : -18);
     item.rotation.z = BABYLON.Tools.ToRadians(itemId === "pistol" ? 0 : -32);
     playerModel.equippedMesh = item;
@@ -280,6 +301,8 @@ function equipItem({ scene, playerModel, itemId }) {
 
 function createInputState() {
     const pressed = new Set();
+    const mobileJumpButton = document.querySelector("#mobile-jump");
+    let mobileJumpPressed = false;
 
     function onKeyDown(event) {
         pressed.add(event.code);
@@ -291,6 +314,18 @@ function createInputState() {
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    mobileJumpButton?.addEventListener("pointerdown", onMobileJumpDown);
+    mobileJumpButton?.addEventListener("pointerup", onMobileJumpUp);
+    mobileJumpButton?.addEventListener("pointercancel", onMobileJumpUp);
+
+    function onMobileJumpDown(event) {
+        event.preventDefault();
+        mobileJumpPressed = true;
+    }
+
+    function onMobileJumpUp() {
+        mobileJumpPressed = false;
+    }
 
     return {
         get forward() {
@@ -301,9 +336,15 @@ function createInputState() {
             const keyboardRight = Number(pressed.has("KeyD")) - Number(pressed.has("KeyA"));
             return clamp(keyboardRight + getMobileMoveInput().right, -1, 1);
         },
+        get jump() {
+            return pressed.has("KeyJ") || mobileJumpPressed;
+        },
         dispose() {
             window.removeEventListener("keydown", onKeyDown);
             window.removeEventListener("keyup", onKeyUp);
+            mobileJumpButton?.removeEventListener("pointerdown", onMobileJumpDown);
+            mobileJumpButton?.removeEventListener("pointerup", onMobileJumpUp);
+            mobileJumpButton?.removeEventListener("pointercancel", onMobileJumpUp);
         },
     };
 }
@@ -315,6 +356,7 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
 
     if (!controlsEnabled) {
         movement.copyFromFloats(0, 0, 0);
+        mesh.metadata.verticalVelocity = 0;
         return;
     }
 
@@ -348,22 +390,54 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
     movement.x += (targetVelocity.x - movement.x) * blend;
     movement.z += (targetVelocity.z - movement.z) * blend;
 
+    const wasGrounded = mesh.metadata.grounded;
+    const jumpPressed = input.jump && !mesh.metadata.jumpWasPressed;
+    mesh.metadata.jumpWasPressed = input.jump;
+    if (wasGrounded && jumpPressed) mesh.metadata.verticalVelocity = JUMP_SPEED;
+    mesh.metadata.verticalVelocity -= GRAVITY * deltaSeconds;
+
     const previousPosition = mesh.position.clone();
     mesh.position.x = clamp(mesh.position.x + movement.x * deltaSeconds, -WORLD_LIMIT, WORLD_LIMIT);
     mesh.position.z = clamp(mesh.position.z + movement.z * deltaSeconds, -WORLD_LIMIT, WORLD_LIMIT);
     const resolvedPosition = noclip
         ? mesh.position
-        : collisionWorld.resolveCircleMovement(mesh.position, previousPosition, PLAYER_COLLISION_RADIUS);
+        : collisionWorld.resolveCircleMovement(mesh.position, previousPosition, PLAYER_COLLISION_RADIUS, {
+            bottomY: mesh.position.y - PLAYER_HALF_HEIGHT,
+            height: PLAYER_HEIGHT,
+        });
     const collided = !noclip && (resolvedPosition.x !== mesh.position.x || resolvedPosition.z !== mesh.position.z);
     mesh.position.x = resolvedPosition.x;
     mesh.position.z = resolvedPosition.z;
-    mesh.position.y = PLAYER_HALF_HEIGHT + (terrainWorld?.getHeightAt(mesh.position) ?? 0);
+    const groundHeight = terrainWorld?.getHeightAt(mesh.position) ?? 0;
+    mesh.position.y += mesh.metadata.verticalVelocity * deltaSeconds;
+    const floorY = PLAYER_HALF_HEIGHT + groundHeight;
+    if (mesh.position.y <= floorY) {
+        mesh.position.y = floorY;
+        mesh.metadata.verticalVelocity = 0;
+        mesh.metadata.grounded = true;
+    } else {
+        mesh.metadata.grounded = false;
+    }
 
     if (collided) {
         movement.scaleInPlace(0.25);
     }
 
     updateBlockHumanoid(mesh.metadata, movement, deltaSeconds);
+    updateImportedAnimation(mesh.metadata, movement, mesh.metadata.grounded);
+}
+
+function updateImportedAnimation(model, movement, grounded) {
+    if (!model?.animationByName) return;
+    const speed = Math.hypot(movement.x, movement.z);
+    const desired = !grounded ? "jump" : speed > 7 ? "run" : speed > 0.25 ? "walk" : "idle";
+    const next = [...model.animationByName].find(([name]) => name.includes(desired))?.[1]
+        ?? [...model.animationByName].find(([name]) => name.includes("idle"))?.[1];
+    if (next && next !== model.activeAnimation) {
+        model.activeAnimation?.stop();
+        next.start(true, 1, next.from, next.to, false);
+        model.activeAnimation = next;
+    }
 }
 
 function applyCutscenePose(mesh, poseName) {

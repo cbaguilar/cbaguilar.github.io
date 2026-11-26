@@ -142,7 +142,9 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
 }
 
 function getActiveWeapon(itemSystem) {
-    if (itemSystem.hasItem("pistol")) {
+    const activeWeaponId = itemSystem.getActiveWeaponId?.() ?? itemSystem.equippedWeaponId;
+
+    if (activeWeaponId === "pistol" && itemSystem.hasItem("pistol")) {
         return {
             id: "pistol",
             damage: PISTOL_DAMAGE,
@@ -154,7 +156,7 @@ function getActiveWeapon(itemSystem) {
         };
     }
 
-    if (itemSystem.hasItem("rock")) {
+    if (activeWeaponId === "rock" && itemSystem.hasItem("rock")) {
         return {
             id: "rock",
             damage: ROCK_DAMAGE,
@@ -166,7 +168,7 @@ function getActiveWeapon(itemSystem) {
         };
     }
 
-    if (itemSystem.hasItem("stick")) {
+    if (activeWeaponId === "stick" && itemSystem.hasItem("stick")) {
         return {
             id: "stick",
             damage: STICK_DAMAGE,
@@ -269,18 +271,9 @@ function getPlayerAimDirection({ scene, playerController, origin, aimPoint, weap
 
 function getGroundAimPoint(scene, screenX, screenY) {
     const ray = scene.createPickingRay(screenX, screenY, BABYLON.Matrix.Identity(), scene.activeCamera);
-
-    if (Math.abs(ray.direction.y) < 0.0001) {
-        return null;
-    }
-
-    const distance = -ray.origin.y / ray.direction.y;
-
-    if (distance < 0) {
-        return null;
-    }
-
-    return ray.origin.add(ray.direction.scale(distance));
+    const hit = scene.pickWithRay(ray, (mesh) => mesh.isPickable && mesh.isVisible && mesh.name !== "playerProxy");
+    if (hit?.hit && hit.pickedPoint) return hit.pickedPoint.clone();
+    return ray.origin.add(ray.direction.scale(42));
 }
 
 function getShotVectorFromMesh({ mesh, origin, aimPoint }) {
@@ -298,10 +291,6 @@ function getShotVectorFromAimPoint({ mesh, origin, aimPoint }) {
     const direction = aimPoint
         ? aimPoint.subtract(origin)
         : getForward(mesh);
-
-    if (Math.abs(direction.y) > 0.001) {
-        direction.y *= 0.35;
-    }
 
     if (direction.lengthSquared() < 0.0001) {
         direction.copyFrom(getForward(mesh));
@@ -415,12 +404,18 @@ function showCombatMessage(onPromptChange, state, message) {
 
 function createInputState(canvas) {
     let shootRequest = null;
+    let lastMobilePointerShootAt = 0;
     const mobileShootButton = document.querySelector("#mobile-shoot");
 
     function requestMobileShoot(event) {
         event.stopPropagation();
         event.preventDefault();
-        shootRequest = {};
+        if (event.type === "click" && Date.now() - lastMobilePointerShootAt < 500) return;
+        if (event.type === "pointerdown") lastMobilePointerShootAt = Date.now();
+        const rect = canvas?.getBoundingClientRect();
+        shootRequest = rect
+            ? { pointer: { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.46 } }
+            : {};
     }
 
     function requestShoot(event) {
@@ -454,7 +449,6 @@ function createInputState(canvas) {
     }
 
     mobileShootButton?.addEventListener("pointerdown", requestMobileShoot);
-    mobileShootButton?.addEventListener("touchstart", requestMobileShoot, { passive: false });
     mobileShootButton?.addEventListener("click", requestMobileShoot);
 
     return {
@@ -471,7 +465,6 @@ function createInputState(canvas) {
             }
 
             mobileShootButton?.removeEventListener("pointerdown", requestMobileShoot);
-            mobileShootButton?.removeEventListener("touchstart", requestMobileShoot);
             mobileShootButton?.removeEventListener("click", requestMobileShoot);
         },
     };

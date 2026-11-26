@@ -114,6 +114,13 @@ h1 {
     font-weight: 650;
 }
 
+#equipped-slot {
+    margin: 0 0 4px;
+    color: var(--fg);
+    font-size: 0.95rem;
+    font-weight: 800;
+}
+
 #debug-toggle,
 #debug-teleport,
 #debug-noclip {
@@ -234,6 +241,23 @@ h1 {
     touch-action: manipulation;
 }
 
+#mobile-jump {
+    position: absolute;
+    right: 112px;
+    bottom: max(128px, calc(env(safe-area-inset-bottom) + 104px));
+    width: 68px;
+    height: 68px;
+    border: 1px solid rgb(245 240 232 / 30%);
+    border-radius: 50%;
+    background: rgb(54 125 166 / 88%);
+    color: white;
+    font-size: 0.88rem;
+    font-weight: 900;
+    z-index: 3;
+    pointer-events: auto;
+    touch-action: none;
+}
+
 #mobile-teleport {
     position: absolute;
     left: 36px;
@@ -249,6 +273,28 @@ h1 {
     z-index: 3;
     pointer-events: auto;
     touch-action: manipulation;
+}
+
+#mobile-swap-weapon {
+    position: absolute;
+    right: 22px;
+    bottom: max(188px, calc(env(safe-area-inset-bottom) + 164px));
+    display: none;
+    min-width: 92px;
+    min-height: 48px;
+    padding: 0 16px;
+    border: 1px solid rgb(245 240 232 / 28%);
+    border-radius: 8px;
+    background: rgb(22 24 27 / 78%);
+    color: var(--fg);
+    font-weight: 800;
+    z-index: 3;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+
+#mobile-swap-weapon.is-visible {
+    display: block;
 }
 
 #mobile-pickup {
@@ -367,12 +413,20 @@ h1 {
     display: none;
 }
 
+#game-shell.is-driving #mobile-swap-weapon {
+    display: none;
+}
+
 #game-shell.is-driving #mobile-vehicle-action {
     display: block;
 }
 
 #game-shell.is-driving #mobile-shoot {
     bottom: max(40px, calc(env(safe-area-inset-bottom) + 16px));
+}
+
+#game-shell.is-driving #mobile-jump {
+    display: none;
 }
 
 .noscript {

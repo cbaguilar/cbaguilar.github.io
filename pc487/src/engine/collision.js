@@ -4,26 +4,35 @@ export function createCollisionWorld(blockers) {
         maxX: blocker.position.x + blocker.size.width / 2,
         minZ: blocker.position.z - blocker.size.depth / 2,
         maxZ: blocker.position.z + blocker.size.depth / 2,
+        minY: blocker.position.y ?? 0,
+        maxY: (blocker.position.y ?? 0) + (blocker.size.height ?? Number.POSITIVE_INFINITY),
     }));
 
     return {
-        resolveCircleMovement(position, previousPosition, radius) {
-            const resolved = position.clone();
+        resolveCircleMovement(position, previousPosition, radius, { bottomY = 0, height = 2 } = {}) {
+            const resolved = previousPosition.clone();
+            const distance = Math.hypot(position.x - previousPosition.x, position.z - previousPosition.z);
+            const steps = Math.max(1, Math.ceil(distance / Math.max(radius * 0.4, 0.12)));
+            const candidate = new BABYLON.Vector3();
 
-            for (const bound of bounds) {
-                if (!circleIntersectsBox(resolved, radius, bound)) {
-                    continue;
-                }
+            for (let stepIndex = 1; stepIndex <= steps; stepIndex += 1) {
+                BABYLON.Vector3.LerpToRef(previousPosition, position, stepIndex / steps, candidate);
+                for (const bound of bounds) {
+                    if (bottomY + height <= bound.minY || bottomY >= bound.maxY) continue;
+                    if (!circleIntersectsBox(candidate, radius, bound)) continue;
 
-                if (!circleIntersectsBox(new BABYLON.Vector3(resolved.x, 0, previousPosition.z), radius, bound)) {
-                    resolved.z = previousPosition.z;
-                } else if (!circleIntersectsBox(new BABYLON.Vector3(previousPosition.x, 0, resolved.z), radius, bound)) {
-                    resolved.x = previousPosition.x;
-                } else {
-                    const push = getSmallestPush(resolved, radius, bound);
-                    resolved.x += push.x;
-                    resolved.z += push.z;
+                    const slideX = new BABYLON.Vector3(candidate.x, 0, resolved.z);
+                    const slideZ = new BABYLON.Vector3(resolved.x, 0, candidate.z);
+                    if (!circleIntersectsBox(slideX, radius, bound)) candidate.z = resolved.z;
+                    else if (!circleIntersectsBox(slideZ, radius, bound)) candidate.x = resolved.x;
+                    else {
+                        const push = getSmallestPush(candidate, radius, bound);
+                        candidate.x += push.x;
+                        candidate.z += push.z;
+                    }
                 }
+                resolved.x = candidate.x;
+                resolved.z = candidate.z;
             }
 
             return resolved;

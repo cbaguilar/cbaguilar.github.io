@@ -33,7 +33,9 @@ If that file is missing, it falls back to a simple block humanoid. See `docs/mod
 ## Controls
 
 - `WASD`: move on foot or drive.
+- `J` or the mobile Jump button: jump on foot.
 - `E`: enter or exit the nearby vehicle.
 - `F`: pick up a nearby item.
 - Left click or `Space`: shoot the equipped pistol.
-- Mouse drag: orbit the follow camera.
+- Desktop: hold the right mouse button and drag to orbit; left click aims at the clicked point.
+- Touch: use the left joystick to move, drag the right side to orbit, and use the reticle with Fire and Jump.
