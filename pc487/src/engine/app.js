@@ -860,8 +860,8 @@ function createRiverCorridor(scene) {
     }
 
     for (const trail of [
-        { name: "forestTrailStart", offset: -18, width: 5 },
-        { name: "forestTrailSouth", offset: 24, width: 5 },
+        { name: "forestTrailStart", offset: -18, width: 7.5 },
+        { name: "forestTrailSouth", offset: 24, width: 7 },
     ]) {
         for (let i = 0; i < 16; i += 1) {
             const t = i / 15;
@@ -871,7 +871,7 @@ function createRiverCorridor(scene) {
         }
     }
 
-    pieces.push(addFlatBox(scene, "mazeExitTrail", { width: 92, depth: 5.5 }, [25, 0.09, 8], BABYLON.Tools.ToRadians(-12), trailMaterial));
+    pieces.push(addFlatBox(scene, "mazeExitTrail", { width: 92, depth: 7 }, [25, 0.09, 8], BABYLON.Tools.ToRadians(-12), trailMaterial));
     pieces.push(addFlatBox(scene, "overworldRoad", { width: 48, depth: 9 }, [70, 0.08, 20], BABYLON.Tools.ToRadians(18), roadMaterial));
     pieces.push(addFlatBox(scene, "cityThresholdRoad", { width: 36, depth: 7 }, [82, 0.085, 32], BABYLON.Tools.ToRadians(44), roadMaterial));
 
@@ -889,13 +889,13 @@ function createRiparianVegetation(scene) {
     const blockers = [];
 
     const treeWallSpecs = [
-        { name: "spawnNorthWall", start: [-18, -8], end: [34, -22], count: 18 },
-        { name: "spawnSouthWall", start: [-20, 18], end: [18, 30], count: 16 },
-        { name: "westWall", start: [-30, -26], end: [-34, 30], count: 16 },
-        { name: "centerDivider", start: [-3, -6], end: [12, 17], count: 9 },
-        { name: "mudApproachWall", start: [20, 1], end: [43, -15], count: 10 },
-        { name: "exitNorthWall", start: [35, -24], end: [61, -11], count: 10 },
-        { name: "exitSouthWall", start: [34, 25], end: [61, 13], count: 10 },
+        { name: "spawnNorthWall", start: [-18, -8], end: [34, -22], count: 12 },
+        { name: "spawnSouthWall", start: [-20, 18], end: [18, 30], count: 10 },
+        { name: "westWall", start: [-30, -26], end: [-34, 30], count: 10 },
+        { name: "centerDivider", start: [-3, -6], end: [12, 17], count: 4 },
+        { name: "mudApproachWall", start: [20, 1], end: [43, -15], count: 6 },
+        { name: "exitNorthWall", start: [35, -24], end: [61, -11], count: 7 },
+        { name: "exitSouthWall", start: [34, 25], end: [61, 13], count: 7 },
     ];
 
     for (const wall of treeWallSpecs) {
@@ -903,20 +903,20 @@ function createRiparianVegetation(scene) {
     }
 
     for (const mud of [
-        { name: "spawnMudPocket", x: 6, z: 9, width: 9, depth: 7 },
-        { name: "forkMudSink", x: 24, z: 6, width: 11, depth: 8 },
-        { name: "southMudSink", x: 33, z: 20, width: 13, depth: 7 },
-        { name: "exitMudShelf", x: 51, z: 3, width: 11, depth: 9 },
+        { name: "spawnMudPocket", x: 6, z: 9, width: 7, depth: 5.5 },
+        { name: "forkMudSink", x: 24, z: 6, width: 8.5, depth: 6.5 },
+        { name: "southMudSink", x: 33, z: 20, width: 10, depth: 6 },
+        { name: "exitMudShelf", x: 51, z: 3, width: 9, depth: 7 },
     ]) {
         blockers.push(createMudBog(scene, mud, mudMaterial));
     }
 
-    for (let i = 0; i < 46; i += 1) {
+    for (let i = 0; i < 26; i += 1) {
         const x = seededRange(i, -84, 84);
         const side = i % 2 === 0 ? -1 : 1;
         const z = riverZ(x) + side * seededRange(i + 100, 12, 34);
 
-        if (Math.hypot(x, z) < 10 || (x > -26 && x < 62 && z > -28 && z < 32) || isMilitaryBaseArea(x, z)) {
+        if (Math.hypot(x, z) < 14 || (x > -26 && x < 62 && z > -28 && z < 32) || isMilitaryBaseArea(x, z)) {
             continue;
         }
 
@@ -931,10 +931,10 @@ function createRiparianVegetation(scene) {
         }));
     }
 
-    for (let i = 0; i < 120; i += 1) {
+    for (let i = 0; i < 58; i += 1) {
         const x = seededRange(i + 400, -88, 88);
         const z = riverZ(x) + seededRange(i + 500, -42, 42);
-        if (isMilitaryBaseArea(x, z)) continue;
+        if (Math.hypot(x, z) < 12 || isMilitaryBaseArea(x, z)) continue;
         const nearWater = Math.abs(z - riverZ(x)) < 16;
         createShrub(scene, {
             name: nearWater ? `riverReed${i}` : `sageScrub${i}`,
@@ -945,7 +945,7 @@ function createRiparianVegetation(scene) {
         });
     }
 
-    for (let i = 0; i < 14; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
         const x = seededRange(i + 700, -74, 74);
         const z = riverZ(x) + seededRange(i + 800, -10, 12);
         blockers.push(createBoulder(scene, `riverBoulder${i}`, x, z, seededRange(i + 900, 1.4, 2.9), rockMaterial));
@@ -1078,7 +1078,7 @@ function createBrushWall(scene, wall, blockers, leafMaterial, scrubMaterial) {
             name: `${wall.name}Tree${i}`,
             x,
             z,
-            width: seededRange(i + wall.name.length * 30, 6.8, 9.2),
+            width: seededRange(i + wall.name.length * 30, 5.2, 6.6),
             leafMaterial,
             scrubMaterial,
         }));
@@ -1089,7 +1089,7 @@ function createBrushClump(scene, spec) {
     const root = new BABYLON.TransformNode(spec.name, scene);
     root.position.set(spec.x, 0, spec.z);
 
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
         const brush = BABYLON.MeshBuilder.CreateSphere(`${spec.name}Brush${i}`, {
             diameter: spec.width * (i < 2 ? 1 : 0.74),
             segments: 8,
@@ -1097,7 +1097,7 @@ function createBrushClump(scene, spec) {
         brush.parent = root;
         brush.position.set(
             Math.cos(i * 1.7) * spec.width * 0.18,
-            2.3 + (i % 3) * 1.05,
+            2 + (i % 3) * 0.95,
             Math.sin(i * 1.7) * spec.width * 0.18,
         );
         brush.scaling.y = 0.92;
@@ -1108,7 +1108,7 @@ function createBrushClump(scene, spec) {
     root.size = {
         width: spec.width * 1.12,
         depth: spec.width * 1.12,
-        height: 5.2,
+        height: 4.6,
     };
     return root;
 }
