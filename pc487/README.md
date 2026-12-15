@@ -39,3 +39,6 @@ If that file is missing, it falls back to a simple block humanoid. See `docs/mod
 - Left click or `Space`: shoot the equipped pistol.
 - Desktop: hold the right mouse button and drag to orbit; left click aims at the clicked point.
 - Touch: use the left joystick to move, drag the right side to orbit, and use the reticle with Fire and Jump.
+- `E` near the airbase jet (or the mobile Enter button): fly it. `W/S` throttle, `Up/Down` climb or dive, and `A/D` bank and turn. On touch, steer/throttle with the joystick and hold Climb or Dive.
+
+The airbase and parked jet are in the northeast part of the map, beyond the truck. The jet is an arcade flight prototype: it can take off, climb, bank-turn, dive, and land, and exiting returns the player to the runway.

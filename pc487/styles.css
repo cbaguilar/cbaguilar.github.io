@@ -258,6 +258,36 @@ h1 {
     touch-action: none;
 }
 
+#mobile-flight-controls {
+    position: absolute;
+    inset: 0;
+    display: none;
+    pointer-events: none;
+    z-index: 4;
+}
+
+#mobile-flight-controls button {
+    position: absolute;
+    bottom: max(126px, calc(env(safe-area-inset-bottom) + 104px));
+    width: 70px;
+    height: 54px;
+    border: 1px solid rgb(245 240 232 / 32%);
+    border-radius: 10px;
+    background: rgb(42 52 54 / 90%);
+    color: var(--fg);
+    font-weight: 850;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+#mobile-flight-dive {
+    right: 112px;
+}
+
+#mobile-flight-climb {
+    right: 22px;
+}
+
 #mobile-teleport {
     position: absolute;
     left: 36px;
@@ -426,6 +456,16 @@ h1 {
 }
 
 #game-shell.is-driving #mobile-jump {
+    display: none;
+}
+
+#game-shell.is-aircraft #mobile-flight-controls {
+    display: block;
+}
+
+#game-shell.is-aircraft #mobile-shoot,
+#game-shell.is-aircraft #mobile-swap-weapon,
+#game-shell.is-aircraft #mobile-pickup {
     display: none;
 }
 

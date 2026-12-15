@@ -1,5 +1,6 @@
 import { createCombatSystem } from "./combat.js";
 import { createAudioSystem } from "./audio.js";
+import { createAircraftController } from "./aircraft.js";
 import { createCollisionWorld } from "./collision.js";
 import { createCutsceneSystem } from "./cutscenes.js";
 import { createItemSystem } from "./items.js";
@@ -32,6 +33,13 @@ const CAMERA_MODES = {
         upperRadiusLimit: 52,
         lowerBetaLimit: 42,
         upperBetaLimit: 82,
+    },
+    aircraft: {
+        radius: 42,
+        lowerRadiusLimit: 28,
+        upperRadiusLimit: 62,
+        lowerBetaLimit: 38,
+        upperBetaLimit: 78,
     },
 };
 let promptHoldUntil = 0;
@@ -91,6 +99,10 @@ export function createPc487App({ canvas }) {
             sceneState.npcSystem.exitMount(playerMesh);
         }
 
+        if (sceneState.aircraftController.active) {
+            sceneState.aircraftController.exit(playerMesh);
+        }
+
         if (sceneState.vehicleController.active) {
             sceneState.vehicleController.exit(playerMesh);
         }
@@ -111,7 +123,7 @@ export function createPc487App({ canvas }) {
         playerMesh.rotation.y = vehicleMesh.rotation.y;
         sceneState.camera.lockedTarget = playerMesh;
         applyCameraMode(sceneState.camera, getPedestrianCameraMode(playerMesh));
-        document.querySelector("#game-shell")?.classList.remove("is-driving");
+        document.querySelector("#game-shell")?.classList.remove("is-driving", "is-aircraft");
         updateInteractionPrompt("Teleported to truck", { holdMs: 900 });
     }
 
@@ -135,6 +147,7 @@ export function createPc487App({ canvas }) {
         sceneState.itemSystem.dispose();
         sceneState.playerController.dispose();
         sceneState.vehicleController.dispose();
+        sceneState.aircraftController.dispose();
         scene.dispose();
         engine.dispose();
     }
@@ -195,6 +208,7 @@ function createScene(engine, canvas) {
         camera,
         playerController: null,
         vehicleController: null,
+        aircraftController: null,
         audioSystem: null,
         itemSystem: null,
         npcSystem: null,
@@ -213,7 +227,7 @@ function createScene(engine, canvas) {
 
     createFlatGround(scene);
     sceneState.roads = createRiverCorridor(scene);
-    sceneState.buildings = createRiparianVegetation(scene);
+    sceneState.buildings = [...createRiparianVegetation(scene), ...createMilitaryBase(scene)];
     sceneState.traversalCourse = createTraversalCourse(scene);
     sceneState.collisionWorld = createCollisionWorld(sceneState.buildings);
     sceneState.audioSystem = createAudioSystem();
@@ -224,6 +238,7 @@ function createScene(engine, canvas) {
         terrainWorld: sceneState.traversalCourse,
     });
     sceneState.vehicleController = createVehicleController({ scene, collisionWorld: sceneState.collisionWorld });
+    sceneState.aircraftController = createAircraftController(scene);
     sceneState.npcSystem = createNpcSystem({
         scene,
         collisionWorld: sceneState.collisionWorld,
@@ -378,6 +393,11 @@ function getPedestrianCameraMode(playerMesh) {
 function createCameraRegionController(sceneState) {
     const observer = sceneState.scene.onBeforeRenderObservable.add(() => {
         if (sceneState.cutsceneSystem?.active) {
+            return;
+        }
+
+        if (sceneState.aircraftController.active) {
+            applyCameraMode(sceneState.camera, "aircraft");
             return;
         }
 
@@ -556,6 +576,7 @@ function updateInteractionPrompt(message, options = {}) {
 function createInteractionController(sceneState) {
     const gameShell = document.querySelector("#game-shell");
     const mobileVehicleButton = document.querySelector("#mobile-vehicle-action");
+    let aircraftWasNearby = false;
 
     function enterVehicle() {
         sceneState.playerController.setActive(false);
@@ -563,6 +584,25 @@ function createInteractionController(sceneState) {
         sceneState.camera.lockedTarget = sceneState.vehicleController.mesh;
         applyCameraMode(sceneState.camera, "vehicle");
         gameShell?.classList.add("is-driving");
+    }
+
+    function enterAircraft() {
+        sceneState.playerController.setActive(false);
+        sceneState.aircraftController.enter();
+        sceneState.camera.lockedTarget = sceneState.aircraftController.mesh;
+        applyCameraMode(sceneState.camera, "aircraft");
+        gameShell?.classList.add("is-driving", "is-aircraft");
+        updateMobileVehicleButton();
+        updateInteractionPrompt("Jet controls: W/S throttle, arrows pitch, A/D bank");
+    }
+
+    function exitAircraft() {
+        sceneState.aircraftController.exit(sceneState.playerController.mesh);
+        sceneState.playerController.setActive(true);
+        sceneState.camera.lockedTarget = sceneState.playerController.mesh;
+        applyCameraMode(sceneState.camera, getPedestrianCameraMode(sceneState.playerController.mesh));
+        gameShell?.classList.remove("is-driving", "is-aircraft");
+        updateMobileVehicleButton();
     }
 
     function enterMount(mount) {
@@ -596,6 +636,11 @@ function createInteractionController(sceneState) {
     }
 
     function useVehicleAction() {
+        if (sceneState.aircraftController.active) {
+            exitAircraft();
+            return;
+        }
+
         if (sceneState.vehicleController.active) {
             exitVehicle();
             return;
@@ -608,6 +653,11 @@ function createInteractionController(sceneState) {
 
         if (sceneState.vehicleController.canEnter(sceneState.playerController.mesh)) {
             enterVehicle();
+            return;
+        }
+
+        if (sceneState.aircraftController.canEnter(sceneState.playerController.mesh)) {
+            enterAircraft();
             return;
         }
 
@@ -627,16 +677,29 @@ function createInteractionController(sceneState) {
             ? sceneState.npcSystem.findAvailableMount(sceneState.playerController.mesh)
             : null;
         const canUseVehicle = sceneState.vehicleController.active
+            || sceneState.aircraftController.active
             || sceneState.npcSystem.activeMount
             || (
                 sceneState.playerController.active
                 && sceneState.vehicleController.canEnter(sceneState.playerController.mesh)
             )
+            || (sceneState.playerController.active && sceneState.aircraftController.canEnter(sceneState.playerController.mesh))
             || Boolean(availableMount);
 
+        const aircraftNearby = sceneState.playerController.active
+            && sceneState.aircraftController.canEnter(sceneState.playerController.mesh);
+        if (aircraftNearby && !aircraftWasNearby) {
+            updateInteractionPrompt("Press E to fly the jet");
+        }
+        aircraftWasNearby = aircraftNearby;
+
         mobileVehicleButton.classList.toggle("is-visible", canUseVehicle);
-        mobileVehicleButton.textContent = sceneState.vehicleController.active || sceneState.npcSystem.activeMount
+        mobileVehicleButton.textContent = sceneState.aircraftController.active
+            ? "Exit jet"
+            : sceneState.vehicleController.active || sceneState.npcSystem.activeMount
             ? "Exit"
+            : sceneState.aircraftController.canEnter(sceneState.playerController.mesh)
+                ? "Fly jet"
             : availableMount
                 ? "Ride"
                 : "Enter";
@@ -685,6 +748,94 @@ function createFlatGround(scene) {
     ground.material = groundMaterial;
 
     return ground;
+}
+
+function createMilitaryBase(scene) {
+    const blockers = [];
+    const runway = makeMaterial(scene, "baseRunway", 0.19, 0.21, 0.2);
+    const apron = makeMaterial(scene, "baseApron", 0.27, 0.28, 0.25);
+    const concrete = makeMaterial(scene, "baseConcrete", 0.43, 0.45, 0.42);
+    const olive = makeMaterial(scene, "baseHangarOlive", 0.25, 0.31, 0.27);
+    const dark = makeMaterial(scene, "baseTrim", 0.1, 0.12, 0.12);
+    const yellow = makeMaterial(scene, "baseRunwayMarking", 0.88, 0.77, 0.42);
+    const light = makeMaterial(scene, "baseRunwayLight", 0.95, 0.82, 0.48);
+
+    addBaseBox(scene, "militaryBasePaving", { width: 40, height: 0.08, depth: 58 }, [68, 0.015, -58], apron);
+    addBaseBox(scene, "baseRunway", { width: 18, height: 0.1, depth: 52 }, [66, 0.08, -58], runway);
+    addBaseBox(scene, "baseApron", { width: 20, height: 0.12, depth: 25 }, [78, 0.1, -57], concrete);
+    addBaseBox(scene, "baseTaxiway", { width: 8, height: 0.08, depth: 15 }, [75, 0.08, -47], runway);
+
+    for (let z = -79; z <= -39; z += 8) {
+        addBaseBox(scene, "runwayCenterDash", { width: 0.34, height: 0.025, depth: 3.6 }, [66, 0.145, z], yellow);
+    }
+    for (const x of [58, 74]) {
+        for (let z = -80; z <= -36; z += 6) {
+            const lamp = BABYLON.MeshBuilder.CreateCylinder("runwayEdgeLamp", { diameter: 0.26, height: 0.32, tessellation: 8 }, scene);
+            lamp.position.set(x, 0.26, z);
+            lamp.material = light;
+        }
+    }
+    addBaseBox(scene, "runwayThreshold", { width: 13, height: 0.025, depth: 0.55 }, [66, 0.15, -80], yellow);
+    addBaseBox(scene, "runwayThresholdFar", { width: 13, height: 0.025, depth: 0.55 }, [66, 0.15, -36], yellow);
+
+    // Hangar and tower sit east of the apron, leaving the runway and jet taxi path open.
+    addBaseBox(scene, "hangarLeftWall", { width: 0.55, height: 5, depth: 14 }, [77, 2.5, -58], olive);
+    addBaseBox(scene, "hangarRightWall", { width: 0.55, height: 5, depth: 14 }, [86, 2.5, -58], olive);
+    addBaseBox(scene, "hangarRearWall", { width: 9, height: 5, depth: 0.55 }, [81.5, 2.5, -65], olive);
+    addBaseBox(scene, "hangarRoof", { width: 10, height: 0.5, depth: 15 }, [81.5, 5.1, -58], dark);
+    addBaseBox(scene, "hangarDoor", { width: 7.4, height: 4.1, depth: 0.12 }, [81.5, 2.05, -50.8], concrete);
+    addBaseBox(scene, "hangarDoorStripe", { width: 7.4, height: 0.18, depth: 0.16 }, [81.5, 0.45, -50.68], yellow);
+    blockers.push(createBaseCollider(scene, "hangarCollision", [81.5, 0, -58], { width: 9.5, height: 5, depth: 14 }));
+
+    addBaseBox(scene, "controlTowerBase", { width: 4.2, height: 6.2, depth: 4.2 }, [84, 3.1, -75], concrete);
+    addBaseBox(scene, "controlTowerGlass", { width: 4.8, height: 1.8, depth: 4.8 }, [84, 6.8, -75], dark);
+    addBaseBox(scene, "controlTowerRoof", { width: 5.4, height: 0.35, depth: 5.4 }, [84, 7.9, -75], olive);
+    addBaseBox(scene, "towerAntenna", { width: 0.12, height: 3.6, depth: 0.12 }, [84, 9.9, -75], dark);
+    blockers.push(createBaseCollider(scene, "towerCollision", [84, 0, -75], { width: 4.5, height: 8.2, depth: 4.5 }));
+
+    // Low perimeter barriers leave a marked opening aligned with the runway.
+    for (const x of [51, 87]) {
+        addBaseBox(scene, "basePerimeterFence", { width: 0.35, height: 2.2, depth: 54 }, [x, 1.1, -58], dark);
+        blockers.push(createBaseCollider(scene, "baseFenceCollision", [x, 0, -58], { width: 0.5, height: 2.2, depth: 54 }));
+    }
+    for (const z of [-85, -31]) {
+        const spans = z === -31 ? [[51, 59], [75, 87]] : [[51, 87]];
+        for (const [start, end] of spans) {
+            const width = end - start;
+            const center = (start + end) / 2;
+            addBaseBox(scene, "basePerimeterFence", { width, height: 2.2, depth: 0.35 }, [center, 1.1, z], dark);
+            blockers.push(createBaseCollider(scene, "baseFenceCollision", [center, 0, z], { width, height: 2.2, depth: 0.5 }));
+        }
+    }
+    addBaseBox(scene, "baseGatePostLeft", { width: 0.8, height: 3, depth: 0.8 }, [60, 1.5, -31], concrete);
+    addBaseBox(scene, "baseGatePostRight", { width: 0.8, height: 3, depth: 0.8 }, [74, 1.5, -31], concrete);
+    addBaseBox(scene, "baseGateArm", { width: 11, height: 0.18, depth: 0.22 }, [67, 2.65, -31], yellow).rotation.z = BABYLON.Tools.ToRadians(-8);
+
+    addBaseBox(scene, "baseFuelStore", { width: 5, height: 2.2, depth: 3 }, [77, 1.1, -72], olive);
+    blockers.push(createBaseCollider(scene, "fuelStoreCollision", [77, 0, -72], { width: 5, height: 2.2, depth: 3 }));
+    addBaseBox(scene, "baseFuelStripe", { width: 5.1, height: 0.18, depth: 0.16 }, [77, 1.2, -70.42], yellow);
+
+    return blockers;
+}
+
+function addBaseBox(scene, name, size, position, material) {
+    const mesh = BABYLON.MeshBuilder.CreateBox(name, size, scene);
+    mesh.position.set(position[0], position[1], position[2]);
+    mesh.material = material;
+    return mesh;
+}
+
+function createBaseCollider(scene, name, position, size) {
+    const mesh = BABYLON.MeshBuilder.CreateBox(name, size, scene);
+    mesh.position.set(position[0], position[1], position[2]);
+    mesh.visibility = 0;
+    mesh.isPickable = false;
+    mesh.size = size;
+    return mesh;
+}
+
+function isMilitaryBaseArea(x, z) {
+    return x > 49 && x < 89 && z > -88 && z < -27;
 }
 
 function createRiverCorridor(scene) {
@@ -765,7 +916,7 @@ function createRiparianVegetation(scene) {
         const side = i % 2 === 0 ? -1 : 1;
         const z = riverZ(x) + side * seededRange(i + 100, 12, 34);
 
-        if (Math.hypot(x, z) < 10 || (x > -26 && x < 62 && z > -28 && z < 32)) {
+        if (Math.hypot(x, z) < 10 || (x > -26 && x < 62 && z > -28 && z < 32) || isMilitaryBaseArea(x, z)) {
             continue;
         }
 
@@ -783,6 +934,7 @@ function createRiparianVegetation(scene) {
     for (let i = 0; i < 120; i += 1) {
         const x = seededRange(i + 400, -88, 88);
         const z = riverZ(x) + seededRange(i + 500, -42, 42);
+        if (isMilitaryBaseArea(x, z)) continue;
         const nearWater = Math.abs(z - riverZ(x)) < 16;
         createShrub(scene, {
             name: nearWater ? `riverReed${i}` : `sageScrub${i}`,
