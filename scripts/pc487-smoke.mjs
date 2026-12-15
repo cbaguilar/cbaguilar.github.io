@@ -72,6 +72,8 @@ try {
         expression: `
             await new Promise((resolve) => setTimeout(resolve, 700));
             window.__pc487.testControls.grantRocks(1);
+            window.__pc487.testControls.equipWeapon("rock");
+            window.__pc487.__weaponBeforeRockShot = window.__pc487.testControls.activeWeaponId;
             window.__pc487.__shotsBefore = window.__pc487.testControls.shotsFired;
             document.querySelector("#render-canvas").dispatchEvent(new PointerEvent("pointerdown", {
                 button: 0,
@@ -86,6 +88,11 @@ try {
     });
     await waitForExpression(
         cdp,
+        "window.__pc487.__weaponBeforeRockShot === 'rock'",
+        1000,
+    );
+    await waitForExpression(
+        cdp,
         "window.__pc487.testControls.shotsFired > window.__pc487.__shotsBefore",
         3000,
     );
@@ -94,6 +101,8 @@ try {
         expression: `
             await new Promise((resolve) => setTimeout(resolve, 700));
             window.__pc487.testControls.grantRocks(1);
+            window.__pc487.testControls.equipWeapon("rock");
+            window.__pc487.__weaponBeforeMobileRockShot = window.__pc487.testControls.activeWeaponId;
             window.__pc487.__shotsBefore = window.__pc487.testControls.shotsFired;
             document.querySelector("#mobile-shoot").dispatchEvent(new PointerEvent("pointerdown", {
                 button: 0,
@@ -104,6 +113,11 @@ try {
         `,
         awaitPromise: true,
     });
+    await waitForExpression(
+        cdp,
+        "window.__pc487.__weaponBeforeMobileRockShot === 'rock'",
+        1000,
+    );
     await waitForExpression(
         cdp,
         "window.__pc487.testControls.shotsFired > window.__pc487.__shotsBefore",

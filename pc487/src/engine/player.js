@@ -219,6 +219,16 @@ function createBlockHumanoid(scene, parent) {
     const rightArm = createLimb(scene, fallbackModel, "playerRightArm", [0.62, 1.16, 0], shirt, skin);
     const leftLeg = createLeg(scene, fallbackModel, "playerLeftLeg", [-0.22, 0.38, 0], pants, shoes);
     const rightLeg = createLeg(scene, fallbackModel, "playerRightLeg", [0.22, 0.38, 0], pants, shoes);
+    const buttJigglePivot = new BABYLON.TransformNode("playerButtJigglePivot", scene);
+    buttJigglePivot.parent = fallbackModel;
+    buttJigglePivot.position.set(0, 0.79, -0.2);
+    for (const side of [-1, 1]) {
+        const glute = BABYLON.MeshBuilder.CreateSphere("playerSoftHip", { diameter: 0.42, segments: 10 }, scene);
+        glute.parent = buttJigglePivot;
+        glute.position.set(side * 0.17, -0.08, -0.035);
+        glute.scaling.set(1, 0.82, 0.78);
+        glute.material = pants;
+    }
     const rightHandSocket = new BABYLON.TransformNode("playerRightHandSocket", scene);
     rightHandSocket.parent = rightArm;
     rightHandSocket.position.set(0, -0.74, 0.16);
@@ -230,6 +240,8 @@ function createBlockHumanoid(scene, parent) {
         rightArm,
         leftLeg,
         rightLeg,
+        buttJigglePivot,
+        buttMotion: { pitch: 0, roll: 0, pitchVelocity: 0, rollVelocity: 0 },
         rightHandSocket,
         equippedMesh: null,
         walkTime: 0,
@@ -425,7 +437,26 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
     }
 
     updateBlockHumanoid(mesh.metadata, movement, deltaSeconds);
+    updateButtSecondaryMotion(mesh.metadata, movement, deltaSeconds);
     updateImportedAnimation(mesh.metadata, movement, mesh.metadata.grounded);
+}
+
+function updateButtSecondaryMotion(model, movement, deltaSeconds) {
+    if (!model?.buttJigglePivot || !model.fallbackModel.isEnabled()) return;
+    const moveAmount = Math.min(Math.hypot(movement.x, movement.z) / 13, 1);
+    const targetPitch = Math.sin(model.walkTime * 2.1) * 0.14 * moveAmount;
+    const targetRoll = Math.sin(model.walkTime) * 0.055 * moveAmount;
+    let remaining = Math.min(deltaSeconds, 0.1);
+    while (remaining > 0) {
+        const dt = Math.min(remaining, 1 / 120);
+        model.buttMotion.pitchVelocity += ((targetPitch - model.buttMotion.pitch) * 68 - model.buttMotion.pitchVelocity * 14) * dt;
+        model.buttMotion.rollVelocity += ((targetRoll - model.buttMotion.roll) * 58 - model.buttMotion.rollVelocity * 13) * dt;
+        model.buttMotion.pitch += model.buttMotion.pitchVelocity * dt;
+        model.buttMotion.roll += model.buttMotion.rollVelocity * dt;
+        remaining -= dt;
+    }
+    model.buttJigglePivot.rotation.x = model.buttMotion.pitch;
+    model.buttJigglePivot.rotation.z = model.buttMotion.roll;
 }
 
 function updateImportedAnimation(model, movement, grounded) {

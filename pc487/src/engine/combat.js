@@ -63,6 +63,9 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
     if (playerController.active && !playerController.controlsEnabled) {
         return;
     }
+    if (!playerController.active && !vehicleController?.active && !npcSystem.activeMount) {
+        return;
+    }
 
     const weapon = getActiveWeapon(itemSystem);
 
@@ -272,7 +275,12 @@ function getPlayerAimDirection({ scene, playerController, origin, aimPoint, weap
 }
 
 function getGroundAimPoint(scene, screenX, screenY) {
-    const ray = scene.createPickingRay(screenX, screenY, BABYLON.Matrix.Identity(), scene.activeCamera);
+    const engine = scene.getEngine();
+    const canvas = engine.getRenderingCanvas();
+    const rect = canvas?.getBoundingClientRect();
+    const renderX = rect ? (screenX - rect.left) * engine.getRenderWidth() / rect.width : screenX;
+    const renderY = rect ? (screenY - rect.top) * engine.getRenderHeight() / rect.height : screenY;
+    const ray = scene.createPickingRay(renderX, renderY, BABYLON.Matrix.Identity(), scene.activeCamera);
     const hit = scene.pickWithRay(ray, (mesh) => mesh.isPickable && mesh.isVisible && mesh.name !== "playerProxy");
     if (hit?.hit && hit.pickedPoint) return hit.pickedPoint.clone();
     return ray.origin.add(ray.direction.scale(42));
@@ -414,9 +422,12 @@ function createInputState(canvas) {
         event.preventDefault();
         if (event.type === "click" && Date.now() - lastMobilePointerShootAt < 500) return;
         if (event.type === "pointerdown") lastMobilePointerShootAt = Date.now();
-        const rect = canvas?.getBoundingClientRect();
-        shootRequest = rect
-            ? { pointer: { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.46 } }
+        const reticleRect = document.querySelector("#aim-reticle")?.getBoundingClientRect();
+        const canvasRect = canvas?.getBoundingClientRect();
+        shootRequest = reticleRect
+            ? { pointer: { x: reticleRect.left + reticleRect.width / 2, y: reticleRect.top + reticleRect.height / 2 } }
+            : canvasRect
+                ? { pointer: { x: canvasRect.left + canvasRect.width / 2, y: canvasRect.top + canvasRect.height / 2 } }
             : {};
     }
 

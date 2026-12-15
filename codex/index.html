@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Codex de la Cruz-Badiano</title>
+    <meta name="description" content="Interactive one-page codex prototype with clickable medicinal plants, artistic manuscript styling, and candidate modern identifiers.">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="stylesheet" href="/codex/styles.css">
+</head>
+<body>
+    <div class="page-shell">
+        <header class="hero">
+            <div class="hero-copy">
+                <p class="eyebrow">Interactive Folio Prototype</p>
+                <h1>Codex de la Cruz-Badiano</h1>
+                <p class="lede">
+                    A one-page manuscript stage for exploring medicinal plants as image, story, and possible identification.
+                    Click a plant to surface notes, candidate Wikipedia targets, and related remedies.
+                </p>
+                <div class="hero-actions">
+                    <a class="ghost-link" href="/">Home</a>
+                    <a class="ghost-link" href="/projects">Projects</a>
+                </div>
+            </div>
+            <div class="hero-notes">
+                <div class="note-card">
+                    <span class="note-label">Mode</span>
+                    <strong>Living manuscript</strong>
+                    <p>Built as a static first pass. The parchment layer can later be swapped for a full scanned folio.</p>
+                </div>
+                <div class="note-card">
+                    <span class="note-label">Interaction</span>
+                    <strong>Click, hover, compare</strong>
+                    <p>Each hotspot is a plant region with candidate modern taxa and related plant links.</p>
+                </div>
+            </div>
+        </header>
+
+        <main class="experience-grid">
+            <section class="folio-panel">
+                <div class="folio-toolbar">
+                    <button class="chip is-active" type="button" data-filter="all">All Plants</button>
+                    <button class="chip" type="button" data-filter="flower">Flowering</button>
+                    <button class="chip" type="button" data-filter="herb">Herb / Remedy</button>
+                    <button class="chip" type="button" data-filter="tree">Wood / Bark</button>
+                </div>
+
+                <div class="folio-stage" id="folio-stage">
+                    <div class="spotlight" aria-hidden="true"></div>
+                    <svg class="folio-svg" viewBox="0 0 1000 1400" role="img" aria-labelledby="folio-title folio-desc">
+                        <title id="folio-title">Interactive codex folio prototype</title>
+                        <desc id="folio-desc">An artistic manuscript-style page with six selectable plant illustrations.</desc>
+
+                        <defs>
+                            <linearGradient id="paperWash" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#f1e1b2" />
+                                <stop offset="35%" stop-color="#ead5a1" />
+                                <stop offset="100%" stop-color="#d7b77a" />
+                            </linearGradient>
+                            <radialGradient id="inkBloom" cx="50%" cy="50%" r="70%">
+                                <stop offset="0%" stop-color="rgba(132, 42, 21, 0.28)" />
+                                <stop offset="100%" stop-color="rgba(132, 42, 21, 0)" />
+                            </radialGradient>
+                            <filter id="softGlow">
+                                <feGaussianBlur stdDeviation="8" result="blur" />
+                                <feMerge>
+                                    <feMergeNode in="blur" />
+                                    <feMergeNode in="SourceGraphic" />
+                                </feMerge>
+                            </filter>
+                        </defs>
+
+                        <rect x="60" y="60" width="880" height="1280" rx="28" fill="url(#paperWash)" />
+                        <rect x="88" y="88" width="824" height="1224" rx="18" class="folio-border" />
+
+                        <g class="ink-clouds" opacity="0.35">
+                            <circle cx="220" cy="260" r="150" fill="url(#inkBloom)" />
+                            <circle cx="775" cy="390" r="180" fill="url(#inkBloom)" />
+                            <circle cx="540" cy="1020" r="220" fill="url(#inkBloom)" />
+                        </g>
+
+                        <g class="scribal-lines" opacity="0.2">
+                            <path d="M150 180C260 120 360 215 470 160C590 100 710 180 840 135" />
+                            <path d="M170 1210C330 1170 450 1260 590 1215C690 1180 760 1215 820 1190" />
+                            <path d="M155 690C270 640 350 720 470 690C600 650 710 720 855 675" />
+                        </g>
+
+                        <g class="plants">
+                            <g class="plant-node" data-plant-id="tlatlanquaye" tabindex="0" role="button" aria-label="Select Tlatlanquaye">
+                                <ellipse class="plant-aura" cx="260" cy="350" rx="118" ry="144" />
+                                <path class="plant-shape" d="M251 485C215 454 204 406 204 369C205 320 223 283 255 248C292 209 325 192 356 196C337 225 333 261 339 291C349 339 371 387 338 434C319 460 289 482 251 485Z" />
+                                <path class="plant-vein" d="M255 247C277 304 293 390 250 486" />
+                                <path class="plant-vein" d="M255 309C235 319 219 338 208 366" />
+                                <path class="plant-vein" d="M282 292C305 313 321 342 332 381" />
+                                <circle class="plant-core" cx="255" cy="345" r="8" />
+                            </g>
+
+                            <g class="plant-node" data-plant-id="xiuhamolli" tabindex="0" role="button" aria-label="Select Xiuhamolli">
+                                <ellipse class="plant-aura" cx="698" cy="318" rx="140" ry="136" />
+                                <path class="plant-shape" d="M619 410C631 360 625 318 608 281C594 253 574 228 565 196C623 218 664 253 691 296C696 249 711 212 748 181C761 235 756 280 740 318C776 301 811 301 849 315C824 350 791 372 753 385C708 402 660 413 619 410Z" />
+                                <path class="plant-vein" d="M692 296C687 336 668 374 620 410" />
+                                <path class="plant-vein" d="M692 296C707 271 724 227 748 181" />
+                                <path class="plant-vein" d="M692 316C745 321 793 322 848 315" />
+                                <circle class="plant-core" cx="692" cy="313" r="8" />
+                            </g>
+
+                            <g class="plant-node" data-plant-id="coyoxihuitl" tabindex="0" role="button" aria-label="Select Coyo-xihuitl">
+                                <ellipse class="plant-aura" cx="506" cy="625" rx="160" ry="178" />
+                                <path class="plant-shape" d="M507 799C452 772 423 722 408 671C388 603 397 541 435 486C461 524 479 570 489 621C494 556 523 504 575 463C595 521 592 582 580 632C610 594 648 573 701 571C679 630 643 678 592 714C563 734 536 760 507 799Z" />
+                                <path class="plant-vein" d="M489 621C498 678 502 726 507 799" />
+                                <path class="plant-vein" d="M489 622C470 579 451 537 435 486" />
+                                <path class="plant-vein" d="M536 629C557 576 571 523 575 463" />
+                                <path class="plant-vein" d="M546 650C590 617 637 589 701 571" />
+                                <circle class="plant-core" cx="506" cy="625" r="9" />
+                            </g>
+
+                            <g class="plant-node" data-plant-id="ayauhquahuitl" tabindex="0" role="button" aria-label="Select Ayauh-quahuitl">
+                                <ellipse class="plant-aura" cx="250" cy="965" rx="110" ry="176" />
+                                <path class="plant-shape" d="M245 1132C227 1098 225 1056 234 1026C245 987 262 955 262 918C262 877 251 830 262 786C288 826 306 877 313 924C321 980 315 1040 286 1086C274 1106 260 1122 245 1132Z" />
+                                <path class="plant-vein" d="M262 786C259 890 264 999 245 1132" />
+                                <path class="plant-vein" d="M262 904C240 919 224 941 212 973" />
+                                <path class="plant-vein" d="M272 942C296 964 307 996 313 1029" />
+                                <circle class="plant-core" cx="262" cy="927" r="8" />
+                            </g>
+
+                            <g class="plant-node" data-plant-id="xiuhpatli" tabindex="0" role="button" aria-label="Select Xiuh-patli">
+                                <ellipse class="plant-aura" cx="730" cy="970" rx="138" ry="170" />
+                                <path class="plant-shape" d="M640 1082C655 1053 679 1029 702 1008C674 1010 647 1004 622 986C654 969 686 958 719 957C684 936 666 908 654 870C697 888 731 910 754 942C762 896 781 859 816 826C828 865 830 901 822 938C854 922 888 917 928 927C898 960 861 984 813 995C758 1008 695 1030 640 1082Z" />
+                                <path class="plant-vein" d="M754 942C724 967 685 1009 640 1082" />
+                                <path class="plant-vein" d="M754 942C733 919 694 891 654 870" />
+                                <path class="plant-vein" d="M754 942C778 910 797 872 816 826" />
+                                <path class="plant-vein" d="M773 959C825 952 876 944 928 927" />
+                                <circle class="plant-core" cx="754" cy="942" r="8" />
+                            </g>
+
+                            <g class="plant-node" data-plant-id="ecapatli" tabindex="0" role="button" aria-label="Select Eca-patli">
+                                <ellipse class="plant-aura" cx="485" cy="1120" rx="112" ry="120" />
+                                <path class="plant-shape" d="M482 1230C440 1219 413 1188 398 1153C382 1118 381 1078 395 1041C424 1062 446 1090 463 1125C463 1082 473 1040 499 1002C521 1042 529 1082 526 1125C544 1090 567 1060 602 1041C608 1095 597 1141 567 1178C548 1200 520 1215 482 1230Z" />
+                                <path class="plant-vein" d="M499 1002C499 1083 493 1155 482 1230" />
+                                <path class="plant-vein" d="M463 1125C444 1098 421 1071 395 1041" />
+                                <path class="plant-vein" d="M526 1125C548 1088 572 1060 602 1041" />
+                                <circle class="plant-core" cx="498" cy="1127" r="8" />
+                            </g>
+                        </g>
+
+                        <g class="folio-text">
+                            <text x="140" y="132" class="folio-heading">Folio I</text>
+                            <text x="142" y="160" class="folio-subheading">Medicinal plants and conjectural correspondences</text>
+                            <text x="135" y="1274" class="folio-caption">Prototype stage: illustrated hotspots now, scanned folio backdrop next.</text>
+                        </g>
+                    </svg>
+                </div>
+            </section>
+
+            <aside class="detail-panel" aria-live="polite">
+                <div class="detail-head">
+                    <p class="detail-kicker" id="detail-kind">Herb / Remedy</p>
+                    <h2 id="detail-name">Tlatlanquaye</h2>
+                    <p class="detail-subtitle" id="detail-subtitle">Click or tab through the folio to inspect each plant.</p>
+                </div>
+
+                <div class="detail-block">
+                    <h3>Codex Note</h3>
+                    <p id="detail-description"></p>
+                </div>
+
+                <div class="detail-block">
+                    <h3>Possible Identifiers</h3>
+                    <ul class="candidate-list" id="candidate-list"></ul>
+                </div>
+
+                <div class="detail-block">
+                    <h3>Linked Remedies</h3>
+                    <div class="related-tags" id="related-tags"></div>
+                </div>
+
+                <div class="detail-block">
+                    <h3>Interpretive Note</h3>
+                    <p id="detail-note"></p>
+                </div>
+
+                <div class="detail-block citation-block">
+                    <h3>Prototype Direction</h3>
+                    <p>
+                        This page uses an inline illustration scaffold. The next step is replacing the parchment layer with a high-resolution folio scan and preserving the same hotspot coordinates.
+                    </p>
+                    <a class="source-link" href="https://github.com/DanChitwood/DeLaCruzBadiano1552">Reference repository</a>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <script src="/codex/app.js"></script>
+</body>
+</html>
