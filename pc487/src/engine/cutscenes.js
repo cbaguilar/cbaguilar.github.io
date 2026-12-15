@@ -1,3 +1,5 @@
+import { GAMEPAD_BUTTONS, consumeGamepadButton } from "./gamepad.js";
+
 const INTRO_LINE = "wake up dawg, you can't sleep here, this is my mudpit! Get out!";
 const INTRO_PLAYER_POSITION = new BABYLON.Vector3(-15.4, 0.44, 5.2);
 const INTRO_NPC_START = new BABYLON.Vector3(-20.2, 1, 8.7);
@@ -138,7 +140,15 @@ function shouldSkipIntro() {
 
 function waitForAdvance(button) {
     return new Promise((resolve) => {
+        let frameId = 0;
+        let finished = false;
+
         function finish(event) {
+            if (finished) {
+                return;
+            }
+
+            finished = true;
             event?.preventDefault();
             cleanup();
             resolve();
@@ -152,15 +162,26 @@ function waitForAdvance(button) {
             finish(event);
         }
 
+        function checkGamepad() {
+            if (consumeGamepadButton(GAMEPAD_BUTTONS.cross) || consumeGamepadButton(GAMEPAD_BUTTONS.options)) {
+                finish();
+                return;
+            }
+
+            frameId = window.requestAnimationFrame(checkGamepad);
+        }
+
         function cleanup() {
             button.removeEventListener("pointerdown", finish);
             button.removeEventListener("click", finish);
             window.removeEventListener("keydown", onKeyDown);
+            window.cancelAnimationFrame(frameId);
         }
 
         button.addEventListener("pointerdown", finish);
         button.addEventListener("click", finish);
         window.addEventListener("keydown", onKeyDown);
+        frameId = window.requestAnimationFrame(checkGamepad);
     });
 }
 

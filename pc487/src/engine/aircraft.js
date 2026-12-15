@@ -1,3 +1,4 @@
+import { GAMEPAD_BUTTONS, getGamepadLookInput, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
 import { getMobileMoveInput, resetMobileMoveInput } from "./mobileInput.js";
 
 const ENTER_DISTANCE = 9;
@@ -160,9 +161,36 @@ function createFlightInput() {
     mobileDive?.addEventListener("pointercancel", diveUp);
 
     return {
-        get throttle() { return Number(pressed.has("KeyW")) - Number(pressed.has("KeyS")) + getMobileMoveInput().forward * 0.65; },
-        get steering() { return Number(pressed.has("KeyD")) - Number(pressed.has("KeyA")) + getMobileMoveInput().right; },
-        get pitch() { return Number(pressed.has("ArrowUp")) - Number(pressed.has("ArrowDown")) + Number(climb) - Number(dive); },
+        get throttle() {
+            return clamp(
+                Number(pressed.has("KeyW")) - Number(pressed.has("KeyS"))
+                + getMobileMoveInput().forward * 0.65
+                + getGamepadMoveInput().forward,
+                -1,
+                1,
+            );
+        },
+        get steering() {
+            return clamp(
+                Number(pressed.has("KeyD")) - Number(pressed.has("KeyA"))
+                + getMobileMoveInput().right
+                + getGamepadMoveInput().right,
+                -1,
+                1,
+            );
+        },
+        get pitch() {
+            const dpadPitch = Number(isGamepadButtonDown(GAMEPAD_BUTTONS.dpadUp))
+                - Number(isGamepadButtonDown(GAMEPAD_BUTTONS.dpadDown));
+            return clamp(
+                Number(pressed.has("ArrowUp")) - Number(pressed.has("ArrowDown"))
+                + Number(climb) - Number(dive)
+                - getGamepadLookInput().y
+                + dpadPitch,
+                -1,
+                1,
+            );
+        },
         dispose() {
             window.removeEventListener("keydown", keydown);
             window.removeEventListener("keyup", keyup);

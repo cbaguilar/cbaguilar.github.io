@@ -1,3 +1,4 @@
+import { getGamepadMoveInput } from "./gamepad.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
 const WORLD_LIMIT = 86;
@@ -305,11 +306,11 @@ function createInputState() {
     return {
         get throttle() {
             const keyboardThrottle = Number(pressed.has("KeyW")) - Number(pressed.has("KeyS"));
-            return clamp(keyboardThrottle + getMobileMoveInput().forward, -1, 1);
+            return clamp(keyboardThrottle + getMobileMoveInput().forward + getGamepadMoveInput().forward, -1, 1);
         },
         get steering() {
             const keyboardSteering = Number(pressed.has("KeyD")) - Number(pressed.has("KeyA"));
-            return clamp(keyboardSteering + getMobileMoveInput().right, -1, 1);
+            return clamp(keyboardSteering + getMobileMoveInput().right + getGamepadMoveInput().right, -1, 1);
         },
         dispose() {
             window.removeEventListener("keydown", onKeyDown);

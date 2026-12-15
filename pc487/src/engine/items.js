@@ -1,3 +1,5 @@
+import { GAMEPAD_BUTTONS, consumeGamepadButton } from "./gamepad.js";
+
 const PICKUP_DISTANCE = 3.2;
 const ROCK_SOURCE_DISTANCE = 4.1;
 const ROCK_AMMO_MAX = 5;
@@ -477,12 +479,12 @@ function createInputState() {
             }
         },
         consumePickup() {
-            const requested = pickupRequested;
+            const requested = pickupRequested || consumeGamepadButton(GAMEPAD_BUTTONS.square);
             pickupRequested = false;
             return requested;
         },
         consumeSwap() {
-            const requested = swapRequested;
+            const requested = swapRequested || consumeGamepadButton(GAMEPAD_BUTTONS.l1);
             swapRequested = false;
             return requested;
         },

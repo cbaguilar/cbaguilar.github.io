@@ -3,6 +3,14 @@ import { createAudioSystem } from "./audio.js";
 import { createAircraftController } from "./aircraft.js";
 import { createCollisionWorld } from "./collision.js";
 import { createCutsceneSystem } from "./cutscenes.js";
+import {
+    GAMEPAD_BUTTONS,
+    consumeGamepadButton,
+    getGamepadLookInput,
+    isGamepadConnected,
+    resetGamepadState,
+    updateGamepad,
+} from "./gamepad.js";
 import { createItemSystem } from "./items.js";
 import { createNpcSystem } from "./npcs.js";
 import { createPlayerController } from "./player.js";
@@ -136,6 +144,8 @@ export function createPc487App({ canvas }) {
 
     function dispose() {
         window.removeEventListener("resize", resize);
+        sceneState.scene.onBeforeRenderObservable.remove(sceneState.gamepadObserver);
+        resetGamepadState();
         sceneState.dispose();
         sceneState.cutsceneSystem.dispose();
         sceneState.combatSystem.dispose();
@@ -169,6 +179,9 @@ function createScene(engine, canvas) {
     const scene = new BABYLON.Scene(engine);
     scene.clearColor = new BABYLON.Color4(0.56, 0.72, 0.87, 1);
     scene.collisionsEnabled = true;
+
+    // Refresh controller state before the gameplay observers run each frame.
+    const gamepadObserver = scene.onBeforeRenderObservable.add(updateGamepad);
 
     const camera = new BABYLON.ArcRotateCamera(
         "followCamera",
@@ -206,6 +219,7 @@ function createScene(engine, canvas) {
     const sceneState = {
         scene,
         camera,
+        gamepadObserver,
         playerController: null,
         vehicleController: null,
         aircraftController: null,
@@ -396,6 +410,10 @@ function createCameraRegionController(sceneState) {
             return;
         }
 
+        if (!sceneState.aircraftController.active) {
+            updateGamepadCamera(sceneState);
+        }
+
         if (sceneState.aircraftController.active) {
             applyCameraMode(sceneState.camera, "aircraft");
             return;
@@ -415,6 +433,19 @@ function createCameraRegionController(sceneState) {
             sceneState.scene.onBeforeRenderObservable.remove(observer);
         },
     };
+}
+
+function updateGamepadCamera(sceneState) {
+    const look = getGamepadLookInput();
+
+    if (look.x === 0 && look.y === 0) {
+        return;
+    }
+
+    const deltaSeconds = Math.min(sceneState.scene.getEngine().getDeltaTime() / 1000, 0.05);
+    const camera = sceneState.camera;
+    camera.alpha -= look.x * 2.4 * deltaSeconds;
+    camera.beta = clamp(camera.beta - look.y * 1.6 * deltaSeconds, camera.lowerBetaLimit, camera.upperBetaLimit);
 }
 
 function createVehicleAudioController(sceneState) {
@@ -536,6 +567,9 @@ function createTestControls(sceneState) {
         },
         get distanceToVehicle() {
             return BABYLON.Vector3.Distance(sceneState.playerController.mesh.position, sceneState.vehicleController.mesh.position);
+        },
+        get gamepadConnected() {
+            return isGamepadConnected();
         },
     };
 }
@@ -669,6 +703,10 @@ function createInteractionController(sceneState) {
     }
 
     function updateMobileVehicleButton() {
+        if (!sceneState.cutsceneSystem?.active && consumeGamepadButton(GAMEPAD_BUTTONS.triangle)) {
+            useVehicleAction();
+        }
+
         if (!mobileVehicleButton) {
             return;
         }
@@ -719,13 +757,25 @@ function createInteractionController(sceneState) {
         event.preventDefault();
     }
 
+    function onGamepadConnected(event) {
+        updateInteractionPrompt(`Controller connected: ${event.gamepad.id}`, { holdMs: 2200 });
+    }
+
+    function onGamepadDisconnected() {
+        updateInteractionPrompt("Controller disconnected", { holdMs: 1600 });
+    }
+
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("gamepadconnected", onGamepadConnected);
+    window.addEventListener("gamepaddisconnected", onGamepadDisconnected);
     mobileVehicleButton?.addEventListener("pointerdown", onMobileVehicleAction);
 
     const observer = sceneState.scene.onBeforeRenderObservable.add(updateMobileVehicleButton);
 
     return () => {
         window.removeEventListener("keydown", onKeyDown);
+        window.removeEventListener("gamepadconnected", onGamepadConnected);
+        window.removeEventListener("gamepaddisconnected", onGamepadDisconnected);
         mobileVehicleButton?.removeEventListener("pointerdown", onMobileVehicleAction);
         sceneState.scene.onBeforeRenderObservable.remove(observer);
     };

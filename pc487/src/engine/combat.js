@@ -1,3 +1,5 @@
+import { GAMEPAD_BUTTONS, isGamepadButtonDown } from "./gamepad.js";
+
 const PISTOL_DAMAGE = 34;
 const PISTOL_RANGE = 42;
 const PISTOL_COOLDOWN_SECONDS = 0.32;
@@ -453,7 +455,9 @@ function createInputState(canvas) {
 
     return {
         consumeShoot() {
-            const request = shootRequest;
+            const gamepadFire = isGamepadButtonDown(GAMEPAD_BUTTONS.r2)
+                || isGamepadButtonDown(GAMEPAD_BUTTONS.r1);
+            const request = shootRequest ?? (gamepadFire ? {} : null);
             shootRequest = null;
             return request;
         },

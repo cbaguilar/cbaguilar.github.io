@@ -1,4 +1,5 @@
 import { createEquippedGunMesh, createEquippedRockMesh, createEquippedStickMesh } from "./items.js";
+import { GAMEPAD_BUTTONS, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
 const PLAYER_HEIGHT = 2;
@@ -330,14 +331,14 @@ function createInputState() {
     return {
         get forward() {
             const keyboardForward = Number(pressed.has("KeyW")) - Number(pressed.has("KeyS"));
-            return clamp(keyboardForward + getMobileMoveInput().forward, -1, 1);
+            return clamp(keyboardForward + getMobileMoveInput().forward + getGamepadMoveInput().forward, -1, 1);
         },
         get right() {
             const keyboardRight = Number(pressed.has("KeyD")) - Number(pressed.has("KeyA"));
-            return clamp(keyboardRight + getMobileMoveInput().right, -1, 1);
+            return clamp(keyboardRight + getMobileMoveInput().right + getGamepadMoveInput().right, -1, 1);
         },
         get jump() {
-            return pressed.has("KeyJ") || mobileJumpPressed;
+            return pressed.has("KeyJ") || mobileJumpPressed || isGamepadButtonDown(GAMEPAD_BUTTONS.cross);
         },
         dispose() {
             window.removeEventListener("keydown", onKeyDown);
