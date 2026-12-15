@@ -43,11 +43,11 @@ const CAMERA_MODES = {
         upperBetaLimit: 82,
     },
     aircraft: {
-        radius: 42,
-        lowerRadiusLimit: 28,
-        upperRadiusLimit: 62,
-        lowerBetaLimit: 38,
-        upperBetaLimit: 78,
+        radius: 32,
+        lowerRadiusLimit: 22,
+        upperRadiusLimit: 48,
+        lowerBetaLimit: 52,
+        upperBetaLimit: 82,
     },
 };
 let promptHoldUntil = 0;
@@ -416,6 +416,8 @@ function createCameraRegionController(sceneState) {
 
         if (sceneState.aircraftController.active) {
             applyCameraMode(sceneState.camera, "aircraft");
+            const deltaSeconds = Math.min(sceneState.scene.getEngine().getDeltaTime() / 1000, 0.05);
+            updateAircraftChaseCamera(sceneState.camera, sceneState.aircraftController.mesh, deltaSeconds);
             return;
         }
 
@@ -433,6 +435,22 @@ function createCameraRegionController(sceneState) {
             sceneState.scene.onBeforeRenderObservable.remove(observer);
         },
     };
+}
+
+function updateAircraftChaseCamera(camera, jet, deltaSeconds) {
+    const targetAlpha = -jet.rotation.y - Math.PI / 2;
+    let alphaDelta = targetAlpha - camera.alpha;
+    alphaDelta = Math.atan2(Math.sin(alphaDelta), Math.cos(alphaDelta));
+
+    const follow = Math.min(1, deltaSeconds * 3.4);
+    camera.alpha += alphaDelta * follow;
+
+    const targetBeta = BABYLON.Tools.ToRadians(68);
+    camera.beta = clamp(
+        camera.beta + (targetBeta - camera.beta) * Math.min(1, deltaSeconds * 1.6),
+        camera.lowerBetaLimit,
+        camera.upperBetaLimit,
+    );
 }
 
 function updateGamepadCamera(sceneState) {
@@ -624,10 +642,11 @@ function createInteractionController(sceneState) {
         sceneState.playerController.setActive(false);
         sceneState.aircraftController.enter();
         sceneState.camera.lockedTarget = sceneState.aircraftController.mesh;
+        sceneState.camera.alpha = -sceneState.aircraftController.mesh.rotation.y - Math.PI / 2;
         applyCameraMode(sceneState.camera, "aircraft");
         gameShell?.classList.add("is-driving", "is-aircraft");
         updateMobileVehicleButton();
-        updateInteractionPrompt("Jet controls: W/S throttle, arrows pitch, A/D bank");
+        updateInteractionPrompt("Jet: W/S or triggers throttle, left stick pitch/roll, right stick rudder");
     }
 
     function exitAircraft() {
@@ -888,6 +907,10 @@ function isMilitaryBaseArea(x, z) {
     return x > 49 && x < 89 && z > -88 && z < -27;
 }
 
+function isStartingClearing(x, z) {
+    return x > -28 && x < 27 && z > -26 && z < 32;
+}
+
 function createRiverCorridor(scene) {
     const riverMaterial = makeMaterial(scene, "muckySantaAnaRiver", 0.39, 0.24, 0.11);
     riverMaterial.specularColor = new BABYLON.Color3(0.14, 0.1, 0.06);
@@ -939,13 +962,13 @@ function createRiparianVegetation(scene) {
     const blockers = [];
 
     const treeWallSpecs = [
-        { name: "spawnNorthWall", start: [-18, -8], end: [34, -22], count: 12 },
-        { name: "spawnSouthWall", start: [-20, 18], end: [18, 30], count: 10 },
-        { name: "westWall", start: [-30, -26], end: [-34, 30], count: 10 },
-        { name: "centerDivider", start: [-3, -6], end: [12, 17], count: 4 },
-        { name: "mudApproachWall", start: [20, 1], end: [43, -15], count: 6 },
-        { name: "exitNorthWall", start: [35, -24], end: [61, -11], count: 7 },
-        { name: "exitSouthWall", start: [34, 25], end: [61, 13], count: 7 },
+        { name: "spawnNorthWall", start: [-18, -8], end: [34, -22], count: 5 },
+        { name: "spawnSouthWall", start: [-20, 18], end: [18, 30], count: 4 },
+        { name: "westWall", start: [-30, -26], end: [-34, 30], count: 4 },
+        { name: "centerDivider", start: [-3, -6], end: [12, 17], count: 1 },
+        { name: "mudApproachWall", start: [20, 1], end: [43, -15], count: 3 },
+        { name: "exitNorthWall", start: [35, -24], end: [61, -11], count: 4 },
+        { name: "exitSouthWall", start: [34, 25], end: [61, 13], count: 4 },
     ];
 
     for (const wall of treeWallSpecs) {
@@ -981,10 +1004,10 @@ function createRiparianVegetation(scene) {
         }));
     }
 
-    for (let i = 0; i < 58; i += 1) {
+    for (let i = 0; i < 24; i += 1) {
         const x = seededRange(i + 400, -88, 88);
         const z = riverZ(x) + seededRange(i + 500, -42, 42);
-        if (Math.hypot(x, z) < 12 || isMilitaryBaseArea(x, z)) continue;
+        if (Math.hypot(x, z) < 12 || isStartingClearing(x, z) || isMilitaryBaseArea(x, z)) continue;
         const nearWater = Math.abs(z - riverZ(x)) < 16;
         createShrub(scene, {
             name: nearWater ? `riverReed${i}` : `sageScrub${i}`,
@@ -1128,7 +1151,7 @@ function createBrushWall(scene, wall, blockers, leafMaterial, scrubMaterial) {
             name: `${wall.name}Tree${i}`,
             x,
             z,
-            width: seededRange(i + wall.name.length * 30, 5.2, 6.6),
+            width: seededRange(i + wall.name.length * 30, 2.8, 3.8),
             leafMaterial,
             scrubMaterial,
         }));
@@ -1139,9 +1162,9 @@ function createBrushClump(scene, spec) {
     const root = new BABYLON.TransformNode(spec.name, scene);
     root.position.set(spec.x, 0, spec.z);
 
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 2; i += 1) {
         const brush = BABYLON.MeshBuilder.CreateSphere(`${spec.name}Brush${i}`, {
-            diameter: spec.width * (i < 2 ? 1 : 0.74),
+            diameter: spec.width * (i < 1 ? 1 : 0.74),
             segments: 8,
         }, scene);
         brush.parent = root;
@@ -1158,7 +1181,7 @@ function createBrushClump(scene, spec) {
     root.size = {
         width: spec.width * 1.12,
         depth: spec.width * 1.12,
-        height: 4.6,
+        height: 4.2,
     };
     return root;
 }

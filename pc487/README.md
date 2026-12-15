@@ -39,20 +39,20 @@ If that file is missing, it falls back to a simple block humanoid. See `docs/mod
 - Left click or `Space`: shoot the equipped pistol.
 - Desktop: hold the right mouse button and drag to orbit; left click aims at the clicked point.
 - Touch: use the left joystick to move, drag the right side to orbit, and use the reticle with Fire and Jump.
-- `E` near the airbase jet (or the mobile Enter button): fly it. `W/S` throttle, `Up/Down` climb or dive, and `A/D` bank and turn. On touch, steer/throttle with the joystick and hold Climb or Dive.
+- `E` near the airbase jet (or the mobile Enter button): fly it. `W/S` or the triggers control throttle, the left stick is a flight stick (pitch and roll), and the right stick is rudder. On touch, the joystick handles throttle and roll, and Climb/Dive handle pitch.
 
 ### PS4 / Standard Gamepad
 
 Plug in or pair a DualShock 4 (or any gamepad with the standard mapping) and press a button to wake it up.
 
-- Left stick: move on foot, throttle/steer the truck, or throttle/bank the jet.
-- Right stick: orbit the camera on foot and in the truck; climb/dive in the jet.
+- Left stick: move on foot, throttle/steer the truck, or pitch/roll the jet like a flight stick.
+- Right stick: orbit the camera on foot and in the truck; rudder in the jet.
 - Cross: jump (or advance dialogue).
-- R2 or R1: fire the equipped weapon.
+- R2 or R1: fire the equipped weapon; R2/L2 also throttle the jet.
 - Square: pick up items / gather rocks.
 - L1: cycle weapons.
 - Triangle: enter or exit a vehicle, mount, or the jet.
-- D-pad up/down: climb or dive while flying.
+- D-pad up/down: pitch up or down while flying.
 - Options: advance dialogue.
 
 The airbase and parked jet are in the northeast part of the map, beyond the truck. The jet is an arcade flight prototype: it can take off, climb, bank-turn, dive, and land, and exiting returns the player to the runway.

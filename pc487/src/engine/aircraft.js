@@ -1,4 +1,10 @@
-import { GAMEPAD_BUTTONS, getGamepadLookInput, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
+import {
+    GAMEPAD_BUTTONS,
+    getGamepadLookInput,
+    getGamepadMoveInput,
+    getGamepadTrigger,
+    isGamepadButtonDown,
+} from "./gamepad.js";
 import { getMobileMoveInput, resetMobileMoveInput } from "./mobileInput.js";
 
 const ENTER_DISTANCE = 9;
@@ -52,24 +58,53 @@ function updateAircraft(mesh, input, motion, dt) {
     if (!motion.active) return;
 
     const throttle = input.throttle;
-    motion.speed = clamp(motion.speed + throttle * 9 * dt, 0, 52);
-    if (throttle <= 0) motion.speed = Math.max(0, motion.speed - 1.1 * dt);
+    const braking = throttle < 0;
+    motion.speed = clamp(
+        motion.speed + throttle * (braking ? 16 : 14) * dt,
+        0,
+        58,
+    );
 
-    const steering = input.steering;
+    if (throttle === 0) {
+        motion.speed = Math.max(0, motion.speed - 2.2 * dt);
+    }
+
+    const onGround = mesh.position.y <= GROUND_HEIGHT + 0.03;
+    if (onGround && throttle === 0) {
+        motion.speed = Math.max(0, motion.speed - 4 * dt);
+    }
+
     const pitchInput = input.pitch;
-    motion.pitch = approach(motion.pitch, pitchInput * 0.36, 0.8 * dt);
-    motion.bank = approach(motion.bank, steering * 0.62, 1.5 * dt);
+    const rollInput = input.roll;
+    const yawInput = input.yaw;
+    const authority = clamp(motion.speed / 16, 0.12, 1);
+
+    motion.pitch = clamp(approach(motion.pitch, pitchInput * 0.5, 1.2 * authority * dt), -0.55, 0.55);
+    motion.bank = clamp(approach(motion.bank, rollInput * 0.78, 2.8 * authority * dt), -0.85, 0.85);
+
+    // Gentle self-leveling when the stick is centered, like an arcade flight stick.
+    if (rollInput === 0) {
+        motion.bank = approach(motion.bank, 0, 0.75 * dt);
+    }
+
+    const speedRatio = clamp(motion.speed / 24, 0, 1);
+    if (!onGround) {
+        const turn = Math.sin(motion.bank) * (0.85 + motion.speed / 32) * speedRatio;
+        mesh.rotation.y += (turn + yawInput * 0.42 * speedRatio) * dt;
+    } else {
+        mesh.rotation.y += (Math.sin(motion.bank) * 0.28 + yawInput * 0.2) * dt;
+    }
+
     mesh.rotation.x = -motion.pitch;
     mesh.rotation.z = motion.bank;
-    mesh.rotation.y += motion.bank * Math.max(motion.speed / 35, 0.12) * dt;
 
-    const onGround = mesh.position.y <= GROUND_HEIGHT + 0.02;
-    if (onGround && motion.speed > 12 && motion.pitch > 0.08) {
-        motion.verticalSpeed += motion.pitch * 2.7 * dt;
+    if (onGround && motion.speed > 14 && motion.pitch > 0.06) {
+        motion.verticalSpeed += motion.pitch * 3.4 * dt;
     } else if (!onGround) {
-        const lift = Math.max(0, motion.speed - 10) * 0.18;
-        motion.verticalSpeed += (Math.sin(motion.pitch) * motion.speed * 0.72 + lift - GRAVITY * 0.82) * dt;
-        motion.verticalSpeed *= Math.exp(-0.16 * dt);
+        const stallFactor = clamp(motion.speed / 16, 0, 1);
+        const lift = motion.speed * motion.speed * 0.0105 * Math.cos(motion.bank);
+        motion.verticalSpeed += (Math.sin(motion.pitch) * motion.speed * 0.66 * stallFactor + lift - GRAVITY * 0.9) * dt;
+        motion.verticalSpeed = clamp(motion.verticalSpeed * Math.exp(-0.2 * dt), -30, 26);
     }
 
     const forwardX = Math.sin(mesh.rotation.y);
@@ -162,19 +197,12 @@ function createFlightInput() {
 
     return {
         get throttle() {
+            const triggerThrottle = getGamepadTrigger(GAMEPAD_BUTTONS.r2)
+                - getGamepadTrigger(GAMEPAD_BUTTONS.l2);
             return clamp(
                 Number(pressed.has("KeyW")) - Number(pressed.has("KeyS"))
                 + getMobileMoveInput().forward * 0.65
-                + getGamepadMoveInput().forward,
-                -1,
-                1,
-            );
-        },
-        get steering() {
-            return clamp(
-                Number(pressed.has("KeyD")) - Number(pressed.has("KeyA"))
-                + getMobileMoveInput().right
-                + getGamepadMoveInput().right,
+                + triggerThrottle,
                 -1,
                 1,
             );
@@ -182,11 +210,30 @@ function createFlightInput() {
         get pitch() {
             const dpadPitch = Number(isGamepadButtonDown(GAMEPAD_BUTTONS.dpadUp))
                 - Number(isGamepadButtonDown(GAMEPAD_BUTTONS.dpadDown));
+            const stickPitch = -getGamepadMoveInput().forward;
             return clamp(
                 Number(pressed.has("ArrowUp")) - Number(pressed.has("ArrowDown"))
                 + Number(climb) - Number(dive)
-                - getGamepadLookInput().y
+                + stickPitch
                 + dpadPitch,
+                -1,
+                1,
+            );
+        },
+        get roll() {
+            return clamp(
+                Number(pressed.has("KeyD")) - Number(pressed.has("KeyA"))
+                + Number(pressed.has("ArrowRight")) - Number(pressed.has("ArrowLeft"))
+                + getGamepadMoveInput().right
+                + getMobileMoveInput().right,
+                -1,
+                1,
+            );
+        },
+        get yaw() {
+            return clamp(
+                Number(pressed.has("KeyE")) - Number(pressed.has("KeyQ"))
+                + getGamepadLookInput().x,
                 -1,
                 1,
             );
