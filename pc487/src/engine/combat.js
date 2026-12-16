@@ -1,4 +1,5 @@
 import { GAMEPAD_BUTTONS, isGamepadButtonDown } from "./gamepad.js";
+import { resetAiming, setAimLock, setAimTarget, setAiming } from "./aiming.js";
 
 const PISTOL_DAMAGE = 34;
 const PISTOL_RANGE = 42;
@@ -21,7 +22,9 @@ export function createCombatSystem({ scene, playerController, vehicleController,
         cooldown: 0,
         messageTime: 0,
         shotsFired: 0,
+        aimLock: null,
     };
+    const reticle = document.querySelector("#aim-reticle");
 
     const observer = scene.onBeforeRenderObservable.add(() => {
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
@@ -36,6 +39,7 @@ export function createCombatSystem({ scene, playerController, vehicleController,
             state,
             onPromptChange,
             deltaSeconds,
+            reticle,
         });
     });
 
@@ -46,13 +50,40 @@ export function createCombatSystem({ scene, playerController, vehicleController,
         dispose() {
             scene.onBeforeRenderObservable.remove(observer);
             input.dispose();
+            resetAiming();
+            reticle?.classList.remove("is-aiming", "is-locked");
         },
     };
 }
 
-function updateCombat({ scene, playerController, vehicleController, itemSystem, npcSystem, audioSystem, input, state, onPromptChange, deltaSeconds }) {
+function updateCombat({ scene, playerController, vehicleController, itemSystem, npcSystem, audioSystem, input, state, onPromptChange, deltaSeconds, reticle }) {
     state.cooldown = Math.max(0, state.cooldown - deltaSeconds);
     state.messageTime = Math.max(0, state.messageTime - deltaSeconds);
+
+    const aiming = Boolean(input.aiming && playerController.active && playerController.controlsEnabled);
+    setAiming(aiming);
+
+    if (aiming) {
+        const weapon = getActiveWeapon(itemSystem);
+        state.aimLock = getAimLockTarget({ scene, npcSystem, weapon, currentLock: state.aimLock });
+        if (state.aimLock && !state.aimLock.npc.defeated) {
+            state.aimLock.point = state.aimLock.npc.proxy.position.add(
+                new BABYLON.Vector3(0, state.aimLock.npc.targetYOffset, 0),
+            );
+            setAimTarget(state.aimLock.point);
+        } else {
+            state.aimLock = null;
+            setAimTarget(null);
+        }
+    } else {
+        state.aimLock = null;
+        setAimTarget(null);
+    }
+
+    setAimLock(state.aimLock);
+    const locked = Boolean(state.aimLock && !state.aimLock.npc.defeated);
+    reticle?.classList.toggle("is-aiming", aiming);
+    reticle?.classList.toggle("is-locked", locked);
 
     const shootRequest = input.consumeShoot();
 
@@ -85,9 +116,16 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
 
     state.cooldown = weapon.cooldown;
     state.shotsFired += 1;
-    const aimPoint = shootRequest.pointer
-        ? getGroundAimPoint(scene, shootRequest.pointer.x, shootRequest.pointer.y)
-        : null;
+    let aimPoint = null;
+    if (aiming) {
+        if (state.aimLock && state.aimLock.point && !state.aimLock.npc.defeated) {
+            aimPoint = state.aimLock.point.clone();
+        } else {
+            aimPoint = getCenterAimPoint(scene);
+        }
+    } else if (shootRequest.pointer) {
+        aimPoint = getGroundAimPoint(scene, shootRequest.pointer.x, shootRequest.pointer.y);
+    }
     const shooter = getActiveShooter({ scene, playerController, vehicleController, npcSystem, weapon, aimPoint });
 
     shooter.animate();
@@ -274,6 +312,59 @@ function getPlayerAimDirection({ scene, playerController, origin, aimPoint, weap
     return cameraForward;
 }
 
+function getAimLockTarget({ scene, npcSystem, weapon, currentLock }) {
+    const camera = scene.activeCamera;
+
+    if (!camera || !Array.isArray(npcSystem?.npcs)) {
+        return null;
+    }
+
+    const ray = camera.getForwardRay();
+    const maxRange = (weapon?.range ?? 44) + 5;
+    const keepLocked = currentLock && !currentLock.npc.defeated ? currentLock.npc : null;
+    let best = null;
+
+    for (const npc of npcSystem.npcs) {
+        if (!npc || npc.defeated) {
+            continue;
+        }
+
+        const target = npc.proxy.position.add(new BABYLON.Vector3(0, npc.targetYOffset, 0));
+        const toTarget = target.subtract(ray.origin);
+        const distance = toTarget.length();
+
+        if (distance > maxRange || distance < 0.001) {
+            continue;
+        }
+
+        const dot = BABYLON.Vector3.Dot(toTarget.scale(1 / distance), ray.direction);
+        const isCurrent = npc === keepLocked;
+        const minDot = isCurrent ? 0.78 : 0.93;
+
+        if (dot < minDot) {
+            continue;
+        }
+
+        if (weapon?.kind === "melee" && distance > weapon.range + 3.5) {
+            continue;
+        }
+
+        const score = (1 - dot) * 0.8 + (distance / maxRange) * 0.2 - (isCurrent ? 0.4 : 0);
+
+        if (!best || score < best.score) {
+            best = {
+                npc,
+                distance,
+                dot,
+                missDistance: Math.sqrt(Math.max(0, 1 - dot * dot)) * distance,
+                score,
+            };
+        }
+    }
+
+    return best;
+}
+
 function getGroundAimPoint(scene, screenX, screenY) {
     const engine = scene.getEngine();
     const canvas = engine.getRenderingCanvas();
@@ -284,6 +375,21 @@ function getGroundAimPoint(scene, screenX, screenY) {
     const hit = scene.pickWithRay(ray, (mesh) => mesh.isPickable && mesh.isVisible && mesh.name !== "playerProxy");
     if (hit?.hit && hit.pickedPoint) return hit.pickedPoint.clone();
     return ray.origin.add(ray.direction.scale(42));
+}
+
+function getCenterAimPoint(scene) {
+    const canvas = scene.getEngine().getRenderingCanvas();
+    const rect = canvas?.getBoundingClientRect();
+
+    if (rect) {
+        return getGroundAimPoint(scene, rect.left + rect.width / 2, rect.top + rect.height / 2);
+    }
+
+    return getGroundAimPoint(
+        scene,
+        scene.getEngine().getRenderWidth() / 2,
+        scene.getEngine().getRenderHeight() / 2,
+    );
 }
 
 function getShotVectorFromMesh({ mesh, origin, aimPoint }) {
@@ -415,7 +521,32 @@ function showCombatMessage(onPromptChange, state, message) {
 function createInputState(canvas) {
     let shootRequest = null;
     let lastMobilePointerShootAt = 0;
+    let pointerAiming = false;
+    let mobileAiming = false;
     const mobileShootButton = document.querySelector("#mobile-shoot");
+    const mobileAimButton = document.querySelector("#mobile-aim");
+
+    function onAimPointerDown(event) {
+        if (event.button === 2) {
+            pointerAiming = true;
+        }
+    }
+
+    function onAimPointerUp(event) {
+        if (event.button === 2) {
+            pointerAiming = false;
+        }
+    }
+
+    function clearPointerAiming() {
+        pointerAiming = false;
+    }
+
+    function toggleMobileAiming(event) {
+        event?.preventDefault();
+        mobileAiming = !mobileAiming;
+        mobileAimButton?.setAttribute("aria-pressed", String(mobileAiming));
+    }
 
     function requestMobileShoot(event) {
         event.stopPropagation();
@@ -459,12 +590,22 @@ function createInputState(canvas) {
 
     if (canvas) {
         canvas.addEventListener("pointerdown", requestShoot);
+        canvas.addEventListener("pointerdown", onAimPointerDown);
     }
+    window.addEventListener("pointerup", onAimPointerUp);
+    window.addEventListener("pointercancel", clearPointerAiming);
+    window.addEventListener("blur", clearPointerAiming);
 
     mobileShootButton?.addEventListener("pointerdown", requestMobileShoot);
     mobileShootButton?.addEventListener("click", requestMobileShoot);
+    mobileAimButton?.addEventListener("click", toggleMobileAiming);
 
     return {
+        get aiming() {
+            return pointerAiming
+                || mobileAiming
+                || isGamepadButtonDown(GAMEPAD_BUTTONS.l2);
+        },
         consumeShoot() {
             const gamepadFire = isGamepadButtonDown(GAMEPAD_BUTTONS.r2)
                 || isGamepadButtonDown(GAMEPAD_BUTTONS.r1);
@@ -474,9 +615,14 @@ function createInputState(canvas) {
         },
         dispose() {
             window.removeEventListener("keydown", requestShoot);
+            window.removeEventListener("pointerup", onAimPointerUp);
+            window.removeEventListener("pointercancel", clearPointerAiming);
+            window.removeEventListener("blur", clearPointerAiming);
+            mobileAimButton?.removeEventListener("click", toggleMobileAiming);
 
             if (canvas) {
                 canvas.removeEventListener("pointerdown", requestShoot);
+                canvas.removeEventListener("pointerdown", onAimPointerDown);
             }
 
             mobileShootButton?.removeEventListener("pointerdown", requestMobileShoot);

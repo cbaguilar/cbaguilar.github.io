@@ -1,6 +1,7 @@
 import { createCombatSystem } from "./combat.js";
 import { createAudioSystem } from "./audio.js";
 import { createAircraftController } from "./aircraft.js";
+import { getAimLock, isAiming } from "./aiming.js";
 import { createCollisionWorld } from "./collision.js";
 import { createCutsceneSystem } from "./cutscenes.js";
 import {
@@ -11,6 +12,7 @@ import {
     resetGamepadState,
     updateGamepad,
 } from "./gamepad.js";
+import { createGui2d } from "./gui2d.js";
 import { createItemSystem } from "./items.js";
 import { createNpcSystem } from "./npcs.js";
 import { createPlayerController } from "./player.js";
@@ -28,6 +30,7 @@ const CAMERA_MODES = {
         upperRadiusLimit: 9.4,
         lowerBetaLimit: 72,
         upperBetaLimit: 86,
+        screenOffsetX: 0.7,
     },
     overworld: {
         radius: 15,
@@ -35,6 +38,7 @@ const CAMERA_MODES = {
         upperRadiusLimit: 22,
         lowerBetaLimit: 45,
         upperBetaLimit: 82,
+        screenOffsetX: 0.7,
     },
     vehicle: {
         radius: 34,
@@ -42,6 +46,7 @@ const CAMERA_MODES = {
         upperRadiusLimit: 52,
         lowerBetaLimit: 42,
         upperBetaLimit: 82,
+        screenOffsetX: 0.7,
     },
     aircraft: {
         radius: 32,
@@ -49,6 +54,15 @@ const CAMERA_MODES = {
         upperRadiusLimit: 48,
         lowerBetaLimit: 52,
         upperBetaLimit: 82,
+        screenOffsetX: 0.7,
+    },
+    aim: {
+        radius: 4.4,
+        lowerRadiusLimit: 3.2,
+        upperRadiusLimit: 6.4,
+        lowerBetaLimit: 56,
+        upperBetaLimit: 86,
+        screenOffsetX: -0.85,
     },
 };
 let promptHoldUntil = 0;
@@ -154,6 +168,7 @@ export function createPc487App({ canvas }) {
         sceneState.vehicleAudioController.dispose();
         sceneState.traversalCourseController.dispose();
         sceneState.cameraRegionController.dispose();
+        sceneState.gui2d.dispose();
         sceneState.npcSystem.dispose();
         sceneState.itemSystem.dispose();
         sceneState.playerController.dispose();
@@ -237,6 +252,7 @@ function createScene(engine, canvas) {
         terrain: null,
         traversalCourse: null,
         traversalCourseController: null,
+        gui2d: null,
         dispose: null,
         roads: [],
         buildings: [],
@@ -307,6 +323,7 @@ function createScene(engine, canvas) {
     sceneState.dispose = createInteractionController(sceneState);
     sceneState.traversalCourseController = createTraversalCourseController(sceneState);
     sceneState.cameraRegionController = createCameraRegionController(sceneState);
+    sceneState.gui2d = createGui2d(sceneState);
 
     return sceneState;
 }
@@ -387,6 +404,9 @@ function configureCameraPointerControls(camera, canvas) {
         event.preventDefault();
         const zoomAmount = event.deltaY * 0.012;
         camera.radius = clamp(camera.radius + zoomAmount, camera.lowerRadiusLimit, camera.upperRadiusLimit);
+        if (camera.metadata) {
+            camera.metadata.radiusTarget = camera.radius;
+        }
     }, { passive: false });
     canvas.addEventListener("contextmenu", (event) => {
         event.preventDefault();
@@ -399,20 +419,19 @@ function applyCameraMode(camera, modeName) {
     }
 
     const mode = CAMERA_MODES[modeName];
+    const screenOffsetX = mode.screenOffsetX ?? 0.7;
     camera.metadata = {
         ...(camera.metadata ?? {}),
         modeName,
+        radiusTarget: mode.radius,
+        screenOffsetTarget: screenOffsetX,
     };
     camera.lowerRadiusLimit = mode.lowerRadiusLimit;
     camera.upperRadiusLimit = mode.upperRadiusLimit;
     camera.lowerBetaLimit = BABYLON.Tools.ToRadians(mode.lowerBetaLimit);
     camera.upperBetaLimit = BABYLON.Tools.ToRadians(mode.upperBetaLimit);
-    camera.radius = clamp(camera.radius, mode.lowerRadiusLimit, mode.upperRadiusLimit);
     camera.beta = clamp(camera.beta, camera.lowerBetaLimit, camera.upperBetaLimit);
-
-    if (camera.radius !== mode.radius) {
-        camera.radius = mode.radius;
-    }
+    camera.radius = clamp(camera.radius, mode.lowerRadiusLimit, mode.upperRadiusLimit);
 }
 
 function getPedestrianCameraMode(playerMesh) {
@@ -425,24 +444,32 @@ function createCameraRegionController(sceneState) {
             return;
         }
 
+        const deltaSeconds = Math.min(sceneState.scene.getEngine().getDeltaTime() / 1000, 0.05);
+
         if (!sceneState.aircraftController.active) {
             updateGamepadCamera(sceneState);
         }
 
-        if (sceneState.aircraftController.active) {
+        const aiming = sceneState.playerController.active
+            && sceneState.playerController.controlsEnabled
+            && isAiming()
+            && !sceneState.vehicleController.active
+            && !sceneState.npcSystem.activeMount;
+
+        if (aiming) {
+            applyCameraMode(sceneState.camera, "aim");
+            updateAimCameraTrack(sceneState, deltaSeconds);
+        } else if (sceneState.aircraftController.active) {
             applyCameraMode(sceneState.camera, "aircraft");
-            const deltaSeconds = Math.min(sceneState.scene.getEngine().getDeltaTime() / 1000, 0.05);
             updateAircraftChaseCamera(sceneState.camera, sceneState.aircraftController.mesh, deltaSeconds);
-            return;
-        }
-
-        if (sceneState.vehicleController.active || sceneState.npcSystem.activeMount) {
+        } else if (sceneState.vehicleController.active || sceneState.npcSystem.activeMount) {
             applyCameraMode(sceneState.camera, "vehicle");
-            return;
+        } else {
+            const target = sceneState.camera.lockedTarget ?? sceneState.playerController.mesh;
+            applyCameraMode(sceneState.camera, target.position.x >= OVERWORLD_THRESHOLD_X ? "overworld" : "forest");
         }
 
-        const target = sceneState.camera.lockedTarget ?? sceneState.playerController.mesh;
-        applyCameraMode(sceneState.camera, target.position.x >= OVERWORLD_THRESHOLD_X ? "overworld" : "forest");
+        updateCameraModeTransition(sceneState.camera, deltaSeconds);
     });
 
     return {
@@ -450,6 +477,58 @@ function createCameraRegionController(sceneState) {
             sceneState.scene.onBeforeRenderObservable.remove(observer);
         },
     };
+}
+
+function updateAimCameraTrack(sceneState, deltaSeconds) {
+    const lock = getAimLock();
+
+    if (!lock?.point || lock.npc?.defeated) {
+        return;
+    }
+
+    const camera = sceneState.camera;
+    const ray = camera.getForwardRay();
+    const toTarget = lock.point.subtract(ray.origin);
+
+    if (toTarget.lengthSquared() < 0.0001) {
+        return;
+    }
+
+    toTarget.normalize();
+    const currentYaw = Math.atan2(ray.direction.x, ray.direction.z);
+    const desiredYaw = Math.atan2(toTarget.x, toTarget.z);
+    const yawError = Math.atan2(Math.sin(desiredYaw - currentYaw), Math.cos(desiredYaw - currentYaw));
+    const currentPitch = Math.asin(clamp(ray.direction.y, -1, 1));
+    const desiredPitch = Math.asin(clamp(toTarget.y, -1, 1));
+    const pitchError = desiredPitch - currentPitch;
+    const blend = Math.min(1, deltaSeconds * 4.5);
+
+    camera.alpha -= yawError * blend;
+    camera.beta = clamp(camera.beta + pitchError * blend, camera.lowerBetaLimit, camera.upperBetaLimit);
+}
+
+function updateCameraModeTransition(camera, deltaSeconds) {
+    const metadata = camera.metadata;
+
+    if (!metadata) {
+        return;
+    }
+
+    if (typeof metadata.radiusTarget === "number") {
+        const blend = 1 - Math.exp(-8 * deltaSeconds);
+        camera.radius += (metadata.radiusTarget - camera.radius) * blend;
+        if (Math.abs(metadata.radiusTarget - camera.radius) < 0.01) {
+            camera.radius = metadata.radiusTarget;
+        }
+    }
+
+    if (typeof metadata.screenOffsetTarget === "number") {
+        if (!camera.targetScreenOffset) {
+            camera.targetScreenOffset = new BABYLON.Vector2(0.7, 0);
+        }
+        const blend = 1 - Math.exp(-10 * deltaSeconds);
+        camera.targetScreenOffset.x += (metadata.screenOffsetTarget - camera.targetScreenOffset.x) * blend;
+    }
 }
 
 function updateAircraftChaseCamera(camera, jet, deltaSeconds) {
@@ -603,6 +682,12 @@ function createTestControls(sceneState) {
         },
         get gamepadConnected() {
             return isGamepadConnected();
+        },
+        get aiming() {
+            return isAiming();
+        },
+        get aimLockTarget() {
+            return getAimLock()?.npc?.proxy?.name ?? "";
         },
     };
 }

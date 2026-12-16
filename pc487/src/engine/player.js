@@ -1,4 +1,5 @@
 import { createEquippedGunMesh, createEquippedRockMesh, createEquippedStickMesh } from "./items.js";
+import { getAimTarget, isAiming } from "./aiming.js";
 import { GAMEPAD_BUTTONS, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
@@ -246,6 +247,7 @@ function createBlockHumanoid(scene, parent) {
         equippedMesh: null,
         walkTime: 0,
         shootPoseTime: 0,
+        aimBlend: 0,
     };
 }
 
@@ -384,18 +386,27 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
 
     const cameraRight = BABYLON.Vector3.Cross(BABYLON.Axis.Y, cameraForward);
     cameraRight.normalize();
+    const aiming = isAiming();
 
     desiredDirection.copyFromFloats(0, 0, 0);
     desiredDirection.addInPlace(cameraForward.scale(input.forward));
     desiredDirection.addInPlace(cameraRight.scale(input.right));
     const inputAmount = Math.min(desiredDirection.length(), 1);
 
-    if (inputAmount > 0.0001) {
+    if (aiming) {
+        // Face the aim direction and strafe with WASD, like a third-person shooter.
+        const aimTarget = getAimTarget();
+        if (aimTarget) {
+            mesh.rotation.y = Math.atan2(aimTarget.x - mesh.position.x, aimTarget.z - mesh.position.z);
+        } else {
+            mesh.rotation.y = Math.atan2(cameraForward.x, cameraForward.z);
+        }
+    } else if (inputAmount > 0.0001) {
         desiredDirection.normalize();
         mesh.rotation.y = Math.atan2(desiredDirection.x, desiredDirection.z);
     }
 
-    const targetSpeed = inputAmount * 13;
+    const targetSpeed = inputAmount * (aiming ? 9.5 : 13);
     const acceleration = targetSpeed > 0 ? 34 : 44;
     const targetVelocity = desiredDirection.scale(targetSpeed);
     const blend = 1 - Math.exp(-acceleration * deltaSeconds);
@@ -551,8 +562,28 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds) {
         playerModel.leftLeg.rotation.x *= 0.8;
         playerModel.rightLeg.rotation.x *= 0.8;
     }
+
+    const aimingPistol = isAiming() && playerModel.equippedMesh?.name === "equippedPistol";
+    const aimBlendTarget = aimingPistol ? 1 : 0;
+    playerModel.aimBlend += (aimBlendTarget - playerModel.aimBlend) * (1 - Math.exp(-14 * deltaSeconds));
+
+    if (playerModel.aimBlend > 0.01) {
+        const blend = playerModel.aimBlend;
+        const recoil = playerModel.shootPoseTime > 0 ? playerModel.shootPoseTime / SHOOT_POSE_SECONDS : 0;
+        playerModel.rightArm.rotation.x = lerp(playerModel.rightArm.rotation.x, -1.48 + recoil * 0.24, blend);
+        playerModel.rightArm.rotation.z = lerp(playerModel.rightArm.rotation.z, -0.1, blend);
+        playerModel.leftArm.rotation.x = lerp(playerModel.leftArm.rotation.x, -1.34, blend);
+        playerModel.leftArm.rotation.z = lerp(playerModel.leftArm.rotation.z, 0.16, blend);
+        playerModel.torso.rotation.x = lerp(playerModel.torso.rotation.x, -0.04, blend);
+    } else {
+        playerModel.leftArm.rotation.z = 0;
+    }
 }
 
 function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
+}
+
+function lerp(from, to, amount) {
+    return from + (to - from) * amount;
 }

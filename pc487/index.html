@@ -14,6 +14,8 @@
 <body>
     <main id="game-shell" aria-label="PC487 game prototype">
         <canvas id="render-canvas"></canvas>
+        <canvas id="gui-2d" aria-hidden="true"></canvas>
+        <div id="aim-reticle" aria-hidden="true"></div>
         <section id="hud" aria-label="Game status">
             <div>
                 <p class="eyebrow">Forest Maze Survival</p>
@@ -41,12 +43,12 @@
         </section>
         <section id="mobile-controls" aria-label="Mobile movement controls">
             <div id="camera-touch-zone" aria-label="Camera look area"></div>
-            <div id="aim-reticle" aria-hidden="true"></div>
             <div id="move-joystick" aria-label="Move character">
                 <div id="move-stick"></div>
             </div>
             <button id="mobile-teleport" type="button">Truck</button>
             <button id="mobile-swap-weapon" type="button">Swap</button>
+            <button id="mobile-aim" type="button" aria-pressed="false">Aim</button>
             <button id="mobile-shoot" type="button">Fire</button>
             <button id="mobile-jump" type="button">Jump</button>
             <div id="mobile-flight-controls" aria-label="Jet flight controls">
