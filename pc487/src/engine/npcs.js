@@ -16,7 +16,7 @@ const CHARGER_CHARGE_SECONDS = 0.58;
 const CHARGER_RECOVER_SECONDS = 0.9;
 const CHARGER_SPEED = 16;
 
-export function createNpcSystem({ scene, collisionWorld, playerController }) {
+export function createNpcSystem({ scene, collisionWorld, playerController, audioSystem = null, onPromptChange = null }) {
     const rideInput = createRideInputState();
     let activeMount = null;
     const npcs = [
@@ -79,7 +79,7 @@ export function createNpcSystem({ scene, collisionWorld, playerController }) {
             health: guard.health,
             healthBarY: 2.78,
             collisionRadius: 0.56,
-            behavior: "wander",
+            behavior: "mafia",
             boss: Boolean(guard.boss),
             modelFactory: createMafiaHumanoid,
         })),
@@ -89,7 +89,7 @@ export function createNpcSystem({ scene, collisionWorld, playerController }) {
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
 
         for (const npc of npcs) {
-            updateNpc(npc, collisionWorld, rideInput, playerController, deltaSeconds);
+            updateNpc(npc, collisionWorld, rideInput, playerController, deltaSeconds, npcs, audioSystem, onPromptChange);
         }
     });
 
@@ -141,7 +141,7 @@ export function createNpcSystem({ scene, collisionWorld, playerController }) {
             return findRangedNpcTarget({ npcs, origin, direction, range, maxMissDistance });
         },
         damageNpc(npc, damage) {
-            return damageNpc(npc, damage);
+            return damageNpc(npc, damage, npcs);
         },
         applyImpulseToNpc(npc, impulse) {
             applyImpulseToNpc(npc, impulse);
@@ -188,7 +188,14 @@ function createNpc(scene, spec) {
             phase: "idle",
             timer: 0,
             chargeDirection: new BABYLON.Vector3(),
+            noticeTimer: 0,
+            burstRemaining: 0,
+            shotTimer: 0,
+            burstCooldown: 0,
         },
+        alerted: false,
+        homePosition: proxy.position.clone(),
+        homeRotation: proxy.rotation.y,
         collisionRadius: spec.collisionRadius ?? NPC_COLLISION_RADIUS,
         targetYOffset: spec.targetYOffset ?? 0.85,
         mountable: Boolean(spec.mountable),
@@ -461,7 +468,7 @@ function createLeg(scene, parent, name, position, pantsMaterial, shoeMaterial) {
     return legRoot;
 }
 
-function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSeconds) {
+function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSeconds, allNpcs = [], audioSystem = null, onPromptChange = null) {
     if (npc.ridden) {
         updateMountedHorse(npc, collisionWorld, rideInput, deltaSeconds);
         return;
@@ -485,6 +492,12 @@ function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSecond
         integrateNpcVelocity(npc, collisionWorld, deltaSeconds, KNOCKBACK_DRAG);
         npc.walkTime += deltaSeconds * WALK_CYCLE_SPEED;
         animateHumanoid(npc.model, npc.walkTime, 0.15);
+        updateHealthBar(npc);
+        return;
+    }
+
+    if (npc.behavior === "mafia") {
+        updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange);
         updateHealthBar(npc);
         return;
     }
@@ -596,6 +609,192 @@ function updateChargingNpc(npc, collisionWorld, playerController, deltaSeconds) 
     }
 
     return false;
+}
+
+
+function alertMafia(sourceNpc, npcs, radius = 18) {
+    for (const npc of npcs) {
+        if (!npc || npc.behavior !== "mafia" || npc.defeated) {
+            continue;
+        }
+        if (BABYLON.Vector3.Distance(sourceNpc.proxy.position, npc.proxy.position) > radius) {
+            continue;
+        }
+        if (!npc.alerted) {
+            npc.alerted = true;
+            npc.behaviorState.noticeTimer = 0.65;
+            npc.behaviorState.burstRemaining = 0;
+            npc.behaviorState.shotTimer = 0;
+            npc.behaviorState.burstCooldown = 0;
+        }
+    }
+}
+
+function updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange) {
+    const dt = Math.min(deltaSeconds, 0.05);
+    const bs = npc.behaviorState;
+    const playerMesh = playerController?.mesh;
+
+    if (!playerMesh) {
+        return;
+    }
+
+    const toPlayer = playerMesh.position.clone().subtract(npc.proxy.position);
+    toPlayer.y = 0;
+    const distance = toPlayer.length();
+    const playerTargetable = Boolean(playerController.active && playerController.controlsEnabled);
+
+    if (!npc.alerted) {
+        npc.walkTime += dt * 1.1;
+        animateHumanoid(npc.model, npc.walkTime, 0);
+        return;
+    }
+
+    if (!playerTargetable) {
+        animateHumanoid(npc.model, npc.walkTime, 0);
+        return;
+    }
+
+    faceDirection(npc.proxy, toPlayer);
+
+    const moveDirection = new BABYLON.Vector3();
+    if (distance > 11) {
+        moveDirection.copyFrom(toPlayer).normalize();
+    } else if (distance < 4.5) {
+        moveDirection.copyFrom(toPlayer).normalize().scale(-1);
+    } else {
+        const right = new BABYLON.Vector3(toPlayer.z, 0, -toPlayer.x).normalize();
+        moveDirection.copyFrom(right).scale(Math.sin(npc.walkTime * 0.9 + npc.origin.x));
+        moveDirection.addInPlace(toPlayer.normalize().scale((7.5 - distance) * 0.16));
+        if (moveDirection.lengthSquared() > 1) {
+            moveDirection.normalize();
+        }
+    }
+
+    const moveSpeed = 2.6;
+    if (moveDirection.lengthSquared() > 0.0001) {
+        const previousPosition = npc.proxy.position.clone();
+        npc.proxy.position.x = clamp(npc.proxy.position.x + moveDirection.x * moveSpeed * dt, -84, 84);
+        npc.proxy.position.z = clamp(npc.proxy.position.z + moveDirection.z * moveSpeed * dt, -84, 84);
+        const resolved = collisionWorld.resolveCircleMovement(npc.proxy.position, previousPosition, npc.collisionRadius);
+        npc.proxy.position.x = resolved.x;
+        npc.proxy.position.z = resolved.z;
+        npc.proxy.position.y = NPC_HALF_HEIGHT;
+        npc.walkTime += dt * WALK_CYCLE_SPEED * 0.45;
+    }
+
+    animateHumanoid(npc.model, npc.walkTime, moveDirection.lengthSquared() > 0.0001 ? 0.5 : 0.1);
+
+    bs.burstCooldown = Math.max(0, bs.burstCooldown - dt);
+    if (bs.noticeTimer > 0) {
+        bs.noticeTimer -= dt;
+    }
+
+    if (bs.burstCooldown <= 0 && bs.burstRemaining <= 0 && bs.noticeTimer <= 0 && distance < 28) {
+        bs.burstRemaining = 3;
+        bs.shotTimer = 0;
+    }
+
+    if (bs.burstRemaining > 0) {
+        bs.shotTimer -= dt;
+        if (bs.shotTimer <= 0 && distance < 30) {
+            fireMafiaShot(npc, playerMesh, playerController, audioSystem, onPromptChange, allNpcs);
+            bs.burstRemaining -= 1;
+            bs.shotTimer = 0.12;
+            if (bs.burstRemaining <= 0) {
+                bs.burstCooldown = 0.95 + Math.random() * 0.7;
+            }
+        }
+    }
+}
+
+function fireMafiaShot(npc, playerMesh, playerController, audioSystem, onPromptChange, allNpcs = []) {
+    const scene = npc.proxy.getScene();
+    const start = getMafiaMuzzlePosition(npc);
+    const target = playerMesh.position.add(new BABYLON.Vector3(0, 1.15, 0));
+    const direction = target.subtract(start);
+    direction.y += 0.05;
+    if (direction.lengthSquared() < 0.001) {
+        return;
+    }
+    direction.normalize();
+    direction.x += (Math.random() - 0.5) * 0.075;
+    direction.y += (Math.random() - 0.5) * 0.05;
+    direction.z += (Math.random() - 0.5) * 0.075;
+    direction.normalize();
+
+    const maxRange = 34;
+    const toTarget = target.subtract(start);
+    const along = BABYLON.Vector3.Dot(toTarget, direction);
+    const closest = start.add(direction.scale(Math.max(0, along)));
+    const missDistance = BABYLON.Vector3.Distance(target, closest);
+    const hit = along > 0 && along < maxRange && missDistance < 0.68;
+    const end = hit ? target : start.add(direction.scale(maxRange));
+
+    if (hit) {
+        const result = playerController.applyDamage(5, npc.proxy.position);
+        if (result.died) {
+            resetMafiaGuards(allNpcs);
+            if (typeof onPromptChange === "function") {
+                onPromptChange("You got wasted — mafia reset to their spots", { holdMs: 2800 });
+            }
+        }
+    }
+
+    audioSystem?.playMafiaGunshot?.();
+    createMafiaTracer(scene, start, end, hit);
+}
+
+
+function resetMafiaGuards(npcs) {
+    for (const npc of npcs) {
+        if (!npc || npc.behavior !== "mafia") {
+            continue;
+        }
+        npc.proxy.position.copyFrom(npc.homePosition);
+        npc.proxy.rotation.y = npc.homeRotation;
+        npc.origin.copyFrom(npc.homePosition);
+        npc.velocity.copyFromFloats(0, 0, 0);
+        npc.health = npc.maxHealth;
+        npc.defeated = false;
+        npc.alerted = false;
+        npc.behaviorState.noticeTimer = 0;
+        npc.behaviorState.burstRemaining = 0;
+        npc.behaviorState.shotTimer = 0;
+        npc.behaviorState.burstCooldown = 0;
+        npc.healthBar.root.setEnabled(false);
+        if (npc.model?.root) {
+            npc.model.root.rotation.x = 0;
+            npc.model.root.rotation.z = 0;
+            npc.model.root.position.y = -NPC_HALF_HEIGHT;
+        }
+    }
+}
+
+function getMafiaMuzzlePosition(npc) {
+    const forward = getForward(npc.proxy);
+    const right = getRight(npc.proxy);
+    return npc.proxy.position.add(new BABYLON.Vector3(0, 1.34, 0))
+        .add(forward.scale(0.95))
+        .add(right.scale(0.18));
+}
+
+function createMafiaTracer(scene, start, end, hit) {
+    const tracer = BABYLON.MeshBuilder.CreateTube(
+        "mafiaAkTracer",
+        { path: [start, end], radius: hit ? 0.04 : 0.025, tessellation: 5 },
+        scene,
+    );
+    const material = new BABYLON.StandardMaterial("mafiaAkTracerMaterial", scene);
+    material.emissiveColor = hit
+        ? new BABYLON.Color3(1, 0.42, 0.16)
+        : new BABYLON.Color3(1, 0.78, 0.3);
+    material.diffuseColor = material.emissiveColor;
+    tracer.material = material;
+    window.setTimeout(() => {
+        tracer.dispose();
+        material.dispose();
+    }, 75);
 }
 
 function integrateNpcVelocity(npc, collisionWorld, deltaSeconds, drag) {
@@ -814,7 +1013,7 @@ function findRangedNpcTarget({ npcs, origin, direction, range, maxMissDistance }
     return bestHit;
 }
 
-function damageNpc(npc, damage) {
+function damageNpc(npc, damage, npcs = []) {
     if (npc.defeated) {
         return {
             health: 0,
@@ -828,6 +1027,8 @@ function damageNpc(npc, damage) {
 
     if (npc.defeated) {
         npc.healthBar.root.setEnabled(false);
+    } else if (npc.behavior === "mafia") {
+        alertMafia(npc, npcs, 26);
     }
 
     return {

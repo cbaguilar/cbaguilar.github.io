@@ -10,8 +10,8 @@ export function isMafiaCampArea(x, z) {
 }
 
 export const MAFIA_TRUCKS = [
-    { x: 72, z: 40, rotationY: Math.PI - 0.2, paint: "mafiaBlackPaint", accent: "mafiaGoldTrim" },
-    { x: 81, z: 40, rotationY: Math.PI - 0.2, paint: "mafiaGraphitePaint", accent: "mafiaGoldTrim" },
+    { x: 72, z: 40, rotationY: Math.PI - 0.2, paintColor: [0.035, 0.04, 0.05] },
+    { x: 81, z: 40, rotationY: Math.PI - 0.2, paintColor: [0.09, 0.1, 0.115] },
 ];
 
 export const MAFIA_AK_POSITION = { x: 79.8, y: 0.95, z: 33.5 };
@@ -61,150 +61,140 @@ export function createAk47Mesh(scene, namePrefix = "ak47") {
     return root;
 }
 
-export function createMafiaConvoy(scene) {
-    const materials = {
-        mafiaBlackPaint: makeMaterial(scene, "mafiaBlackPaint", 0.035, 0.04, 0.05, 0.35),
-        mafiaGraphitePaint: makeMaterial(scene, "mafiaGraphitePaint", 0.09, 0.1, 0.115, 0.38),
-        mafiaGoldTrim: makeMaterial(scene, "mafiaGoldTrim", 0.72, 0.57, 0.25, 0.55),
-        chrome: makeMaterial(scene, "mafiaChrome", 0.64, 0.66, 0.68, 0.7),
-        darkTrim: makeMaterial(scene, "mafiaDarkTrim", 0.045, 0.045, 0.05, 0.08),
-        glass: makeMaterial(scene, "mafiaTintedGlass", 0.025, 0.045, 0.06, 0.85),
-        tire: makeMaterial(scene, "mafiaTires", 0.015, 0.015, 0.014, 0.03),
-        rim: makeMaterial(scene, "mafiaRims", 0.2, 0.21, 0.22, 0.55),
-        redLight: makeMaterial(scene, "mafiaTailLights", 0.4, 0.025, 0.02, 0.2),
-        lamp: makeMaterial(scene, "mafiaLamps", 0.95, 0.9, 0.7, 0.35),
-        amber: makeMaterial(scene, "mafiaAmber", 1, 0.5, 0.07, 0.15),
+export function createMafiaPickupMesh(scene, spec, index) {
+    const prefix = `mafiaTruck${index}`;
+    const mats = {
+        paint: makeMaterial(scene, `${prefix}Paint`, ...spec.paintColor, 0.38),
+        gold: makeMaterial(scene, `${prefix}GoldTrim`, 0.72, 0.57, 0.25, 0.55),
+        chrome: makeMaterial(scene, `${prefix}Chrome`, 0.64, 0.66, 0.68, 0.7),
+        darkTrim: makeMaterial(scene, `${prefix}DarkTrim`, 0.045, 0.045, 0.05, 0.08),
+        glass: makeMaterial(scene, `${prefix}TintedGlass`, 0.025, 0.045, 0.06, 0.85),
+        tire: makeMaterial(scene, `${prefix}Tires`, 0.015, 0.015, 0.014, 0.03),
+        rim: makeMaterial(scene, `${prefix}Rims`, 0.2, 0.21, 0.22, 0.55),
+        brake: makeMaterial(scene, `${prefix}TailLights`, 0.4, 0.025, 0.02, 0.2),
+        reverse: makeMaterial(scene, `${prefix}ReverseLights`, 0.6, 0.59, 0.53, 0.25),
+        lamp: makeMaterial(scene, `${prefix}Lamps`, 0.95, 0.9, 0.7, 0.35),
+        amber: makeMaterial(scene, `${prefix}Amber`, 1, 0.5, 0.07, 0.15),
     };
-    materials.redLight.emissiveColor = new BABYLON.Color3(0.25, 0.01, 0.01);
-    materials.lamp.emissiveColor = new BABYLON.Color3(0.4, 0.38, 0.28);
+    mats.brake.emissiveColor = new BABYLON.Color3(0.25, 0.01, 0.01);
+    mats.lamp.emissiveColor = new BABYLON.Color3(0.4, 0.38, 0.28);
 
-    const blockers = [];
-    const trucks = [];
+    const root = BABYLON.MeshBuilder.CreateBox(`${prefix}Proxy`, { width: 4.2, height: 1.8, depth: 8.6 }, scene);
+    root.visibility = 0;
+    root.isPickable = false;
 
-    MAFIA_TRUCKS.forEach((spec, index) => {
-        const root = createMafiaPickup(scene, spec, index, materials);
-        root.position.set(spec.x, 0, spec.z);
-        root.rotation.y = spec.rotationY;
-
-        const collider = BABYLON.MeshBuilder.CreateBox(`mafiaTruckCollider${index}`, { width: 4.2, height: 2.4, depth: 9.0 }, scene);
-        collider.position.set(spec.x, 0, spec.z);
-        collider.visibility = 0;
-        collider.isPickable = false;
-        collider.size = { width: 4.2, depth: 9.0, height: 2.4 };
-        blockers.push(collider);
-        trucks.push({ root, x: spec.x, z: spec.z });
-    });
-
-    return { blockers, trucks, materials };
-}
-
-function createMafiaPickup(scene, spec, index, mats) {
-    const root = new BABYLON.TransformNode(`mafiaTruck${index}`, scene);
-    const paint = mats[spec.paint];
-
-    const addBoxPart = (name, size, position, material) => {
-        const part = BABYLON.MeshBuilder.CreateBox(`mafiaTruck${index}${name}`, size, scene);
+    const addPart = (name, size, position, material) => {
+        const part = BABYLON.MeshBuilder.CreateBox(`${prefix}${name}`, size, scene);
         part.parent = root;
         part.position.set(position[0], position[1], position[2]);
         part.material = material;
         return part;
     };
 
-    addBoxPart("Chassis", { width: 3.0, height: 0.42, depth: 7.5 }, [0, 0.62, -0.1], mats.darkTrim);
-    addBoxPart("BodyLower", { width: 3.5, height: 0.82, depth: 7.1 }, [0, 1.3, -0.15], paint);
-    addBoxPart("Cab", { width: 3.32, height: 1.2, depth: 2.55 }, [0, 2.32, 0.5], paint);
-    addBoxPart("CabRoof", { width: 3.36, height: 0.1, depth: 2.62 }, [0, 2.96, 0.5], paint);
-    addBoxPart("Hood", { width: 3.16, height: 0.62, depth: 2.0 }, [0, 1.92, 2.9], paint);
-    addBoxPart("HoodScoop", { width: 1.1, height: 0.16, depth: 1.25 }, [0, 2.27, 2.75], mats.darkTrim);
-    addBoxPart("BedFloor", { width: 3.05, height: 0.16, depth: 2.9 }, [0, 1.64, -2.38], mats.darkTrim);
+    addPart("Chassis", { width: 3.0, height: 0.42, depth: 7.5 }, [0, 0.62, -0.1], mats.darkTrim);
+    addPart("BodyLower", { width: 3.5, height: 0.82, depth: 7.1 }, [0, 1.3, -0.15], mats.paint);
+    addPart("Cab", { width: 3.32, height: 1.2, depth: 2.55 }, [0, 2.32, 0.5], mats.paint);
+    addPart("CabRoof", { width: 3.36, height: 0.1, depth: 2.62 }, [0, 2.96, 0.5], mats.paint);
+    addPart("Hood", { width: 3.16, height: 0.62, depth: 2.0 }, [0, 1.92, 2.9], mats.paint);
+    addPart("HoodScoop", { width: 1.1, height: 0.16, depth: 1.25 }, [0, 2.27, 2.75], mats.darkTrim);
+    addPart("BedFloor", { width: 3.05, height: 0.16, depth: 2.9 }, [0, 1.64, -2.38], mats.darkTrim);
 
     for (const side of [-1, 1]) {
-        addBoxPart(`BedSide${side}`, { width: 0.18, height: 0.82, depth: 3.0 }, [side * 1.5, 2.02, -2.38], paint);
-        addBoxPart(`FenderFront${side}`, { width: 0.46, height: 0.45, depth: 1.55 }, [side * 1.83, 1.25, 2.35], paint);
-        addBoxPart(`FenderRear${side}`, { width: 0.46, height: 0.45, depth: 1.7 }, [side * 1.83, 1.25, -2.1], paint);
-        addBoxPart(`SideStep${side}`, { width: 0.28, height: 0.1, depth: 3.6 }, [side * 1.88, 0.52, 0.15], mats.darkTrim);
-        addBoxPart(`GoldStripe${side}`, { width: 0.025, height: 0.08, depth: 5.3 }, [side * 1.775, 1.46, -0.1], mats.mafiaGoldTrim);
-        addBoxPart(`StepCab${side}`, { width: 0.28, height: 0.1, depth: 1.1 }, [side * 1.9, 0.5, 0.65], mats.chrome);
-        addBoxPart(`TailLight${side}`, { width: 0.24, height: 0.42, depth: 0.1 }, [side * 1.38, 1.65, -3.62], mats.redLight);
-        addBoxPart(`FrontAmber${side}`, { width: 0.24, height: 0.16, depth: 0.1 }, [side * 1.42, 1.2, 3.68], mats.amber);
-        addBoxPart(`Headlight${side}`, { width: 0.34, height: 0.26, depth: 0.1 }, [side * 1.08, 1.7, 3.73], mats.lamp);
-        addBoxPart(`Mirror${side}`, { width: 0.1, height: 0.34, depth: 0.28 }, [side * 1.86, 2.28, 1.56], mats.darkTrim);
-        addBoxPart(`Gooseneck${side}`, { width: 0.12, height: 0.28, depth: 0.16 }, [side * 1.43, 2.55, -0.98], mats.chrome);
+        addPart(`BedSide${side}`, { width: 0.18, height: 0.82, depth: 3.0 }, [side * 1.5, 2.02, -2.38], mats.paint);
+        addPart(`FenderFront${side}`, { width: 0.46, height: 0.45, depth: 1.55 }, [side * 1.83, 1.25, 2.35], mats.paint);
+        addPart(`FenderRear${side}`, { width: 0.46, height: 0.45, depth: 1.7 }, [side * 1.83, 1.25, -2.1], mats.paint);
+        addPart(`SideStep${side}`, { width: 0.28, height: 0.1, depth: 3.6 }, [side * 1.88, 0.52, 0.15], mats.darkTrim);
+        addPart(`GoldStripe${side}`, { width: 0.025, height: 0.08, depth: 5.3 }, [side * 1.775, 1.46, -0.1], mats.gold);
+        addPart(`StepCab${side}`, { width: 0.28, height: 0.1, depth: 1.1 }, [side * 1.9, 0.5, 0.65], mats.chrome);
+        addPart(`TailLight${side}`, { width: 0.26, height: 0.32, depth: 0.1 }, [side * 1.38, 1.65, -3.62], mats.brake);
+        addPart(`ReverseLight${side}`, { width: 0.2, height: 0.16, depth: 0.1 }, [side * 1.02, 1.65, -3.62], mats.reverse);
+        addPart(`FrontAmber${side}`, { width: 0.24, height: 0.16, depth: 0.1 }, [side * 1.42, 1.2, 3.68], mats.amber);
+        addPart(`Headlight${side}`, { width: 0.34, height: 0.26, depth: 0.1 }, [side * 1.08, 1.7, 3.73], mats.lamp);
+        addPart(`Mirror${side}`, { width: 0.1, height: 0.34, depth: 0.28 }, [side * 1.86, 2.28, 1.56], mats.darkTrim);
+        addPart(`Gooseneck${side}`, { width: 0.12, height: 0.28, depth: 0.16 }, [side * 1.43, 2.55, -0.98], mats.chrome);
     }
 
-    addBoxPart("Tailgate", { width: 3.18, height: 0.78, depth: 0.16 }, [0, 2.0, -3.76], paint);
-    addBoxPart("RearBumper", { width: 3.85, height: 0.34, depth: 0.36 }, [0, 0.88, -3.78], mats.chrome);
-    addBoxPart("FrontBumper", { width: 3.95, height: 0.4, depth: 0.4 }, [0, 0.9, 3.82], mats.chrome);
-    addBoxPart("GrilleFrame", { width: 1.9, height: 0.72, depth: 0.12 }, [0, 1.68, 3.74], mats.chrome);
-    addBoxPart("GrilleCore", { width: 1.65, height: 0.58, depth: 0.14 }, [0, 1.68, 3.77], mats.darkTrim);
+    addPart("Tailgate", { width: 3.18, height: 0.78, depth: 0.16 }, [0, 2.0, -3.76], mats.paint);
+    addPart("RearBumper", { width: 3.85, height: 0.34, depth: 0.36 }, [0, 0.88, -3.78], mats.chrome);
+    addPart("FrontBumper", { width: 3.95, height: 0.4, depth: 0.4 }, [0, 0.9, 3.82], mats.chrome);
+    addPart("GrilleFrame", { width: 1.9, height: 0.72, depth: 0.12 }, [0, 1.68, 3.74], mats.chrome);
+    addPart("GrilleCore", { width: 1.65, height: 0.58, depth: 0.14 }, [0, 1.68, 3.77], mats.darkTrim);
     for (let i = 0; i < 5; i += 1) {
-        addBoxPart("GrilleBar", { width: 0.07, height: 0.56, depth: 0.06 }, [-0.55 + i * 0.275, 1.68, 3.83], mats.chrome);
+        addPart("GrilleBar", { width: 0.07, height: 0.56, depth: 0.06 }, [-0.55 + i * 0.275, 1.68, 3.83], mats.chrome);
     }
 
-    // Bull bar over the grille.
     for (const x of [-1.15, -0.55, 0.55, 1.15]) {
-        addBoxPart("BullBarVertical", { width: 0.08, height: 0.95, depth: 0.1 }, [x, 1.42, 4.0], mats.darkTrim);
+        addPart("BullBarVertical", { width: 0.08, height: 0.95, depth: 0.1 }, [x, 1.42, 4.0], mats.darkTrim);
     }
-    addBoxPart("BullBarTop", { width: 2.6, height: 0.09, depth: 0.12 }, [0, 1.88, 4.0], mats.darkTrim);
-    addBoxPart("BullBarMid", { width: 2.6, height: 0.08, depth: 0.12 }, [0, 1.35, 4.0], mats.darkTrim);
+    addPart("BullBarTop", { width: 2.6, height: 0.09, depth: 0.12 }, [0, 1.88, 4.0], mats.darkTrim);
+    addPart("BullBarMid", { width: 2.6, height: 0.08, depth: 0.12 }, [0, 1.35, 4.0], mats.darkTrim);
 
-    // Tinted glass.
-    const windshield = addBoxPart("Windshield", { width: 2.72, height: 0.68, depth: 0.06 }, [0, 2.5, 1.79], mats.glass);
+    const windshield = addPart("Windshield", { width: 2.72, height: 0.68, depth: 0.06 }, [0, 2.5, 1.79], mats.glass);
     windshield.rotation.x = BABYLON.Tools.ToRadians(-10);
     for (const side of [-1, 1]) {
-        addBoxPart(`SideWindow${side}`, { width: 0.06, height: 0.58, depth: 0.92 }, [side * 1.67, 2.5, 0.75], mats.glass);
-        addBoxPart(`RearWindow${side}`, { width: 0.06, height: 0.5, depth: 0.62 }, [side * 1.67, 2.48, -0.15], mats.glass);
-        addBoxPart(`DoorSeam${side}`, { width: 0.035, height: 1.05, depth: 0.05 }, [side * 1.765, 2.2, 0.18], mats.darkTrim);
-        addBoxPart(`DoorHandle${side}`, { width: 0.05, height: 0.08, depth: 0.26 }, [side * 1.79, 2.08, -0.35], mats.chrome);
+        addPart(`SideWindow${side}`, { width: 0.06, height: 0.58, depth: 0.92 }, [side * 1.67, 2.5, 0.75], mats.glass);
+        addPart(`RearWindow${side}`, { width: 0.06, height: 0.5, depth: 0.62 }, [side * 1.67, 2.48, -0.15], mats.glass);
+        addPart(`DoorSeam${side}`, { width: 0.035, height: 1.05, depth: 0.05 }, [side * 1.765, 2.2, 0.18], mats.darkTrim);
+        addPart(`DoorHandle${side}`, { width: 0.05, height: 0.08, depth: 0.26 }, [side * 1.79, 2.08, -0.35], mats.chrome);
     }
 
-    // Roof light bar.
-    addBoxPart("LightBarBase", { width: 2.5, height: 0.12, depth: 0.22 }, [0, 3.08, 1.25], mats.darkTrim);
+    addPart("LightBarBase", { width: 2.5, height: 0.12, depth: 0.22 }, [0, 3.08, 1.25], mats.darkTrim);
     for (let i = 0; i < 4; i += 1) {
-        const lamp = addBoxPart("LightBarLamp", { width: 0.38, height: 0.2, depth: 0.2 }, [-0.9 + i * 0.6, 3.2, 1.28], mats.lamp);
+        const lamp = addPart("LightBarLamp", { width: 0.38, height: 0.2, depth: 0.2 }, [-0.9 + i * 0.6, 3.2, 1.28], mats.lamp);
         lamp.rotation.x = BABYLON.Tools.ToRadians(-8);
     }
 
-    // Roll bar and spare tire in the bed.
     for (const side of [-1, 1]) {
-        addBoxPart(`RollBarLeg${side}`, { width: 0.1, height: 1.05, depth: 0.1 }, [side * 1.25, 2.24, -1.72], mats.darkTrim);
+        addPart(`RollBarLeg${side}`, { width: 0.1, height: 1.05, depth: 0.1 }, [side * 1.25, 2.24, -1.72], mats.darkTrim);
     }
-    addBoxPart("RollBarTop", { width: 2.7, height: 0.1, depth: 0.1 }, [0, 2.76, -1.72], mats.darkTrim);
-    addBoxPart("BedToolbox", { width: 2.8, height: 0.42, depth: 0.62 }, [0, 1.92, -3.32], mats.darkTrim);
+    addPart("RollBarTop", { width: 2.7, height: 0.1, depth: 0.1 }, [0, 2.76, -1.72], mats.darkTrim);
+    addPart("BedToolbox", { width: 2.8, height: 0.42, depth: 0.62 }, [0, 1.92, -3.32], mats.darkTrim);
 
-    // Wheels.
+    const wheels = [];
     const wheelSpecs = [
-        [-1.68, 0.62, 2.35, 0.52],
-        [1.68, 0.62, 2.35, 0.52],
-        [-1.68, 0.66, -2.16, 0.68],
-        [1.68, 0.66, -2.16, 0.68],
+        [-1.68, 0.64, 2.35, 0.52, true],
+        [1.68, 0.64, 2.35, 0.52, true],
+        [-1.68, 0.68, -2.16, 0.68, false],
+        [1.68, 0.68, -2.16, 0.68, false],
     ];
-    for (const [x, y, z, width] of wheelSpecs) {
-        const tire = BABYLON.MeshBuilder.CreateCylinder(`mafiaTruck${index}Tire`, { diameter: x === 0 ? 1.25 : 1.3, height: width + 0.12, tessellation: 18 }, scene);
-        tire.parent = root;
-        tire.position.set(x, y, z);
+    for (const [x, y, z, width, steers] of wheelSpecs) {
+        const wheelRoot = new BABYLON.TransformNode(`${prefix}WheelRoot`, scene);
+        wheelRoot.parent = root;
+        wheelRoot.position.set(x, y, z);
+        const tire = BABYLON.MeshBuilder.CreateCylinder(`${prefix}Tire`, { diameter: 1.3, height: width + 0.12, tessellation: 18 }, scene);
+        tire.parent = wheelRoot;
         tire.rotation.z = Math.PI / 2;
         tire.material = mats.tire;
-        const rim = BABYLON.MeshBuilder.CreateCylinder(`mafiaTruck${index}Rim`, { diameter: 0.68, height: width + 0.16, tessellation: 14 }, scene);
-        rim.parent = root;
-        rim.position.set(x + Math.sign(x) * 0.03, y, z);
+        const rim = BABYLON.MeshBuilder.CreateCylinder(`${prefix}Rim`, { diameter: 0.68, height: width + 0.16, tessellation: 14 }, scene);
+        rim.parent = wheelRoot;
+        rim.position.x = Math.sign(x) * 0.03;
         rim.rotation.z = Math.PI / 2;
         rim.material = mats.rim;
-        const hub = BABYLON.MeshBuilder.CreateCylinder(`mafiaTruck${index}Hub`, { diameter: 0.28, height: width + 0.2, tessellation: 10 }, scene);
-        hub.parent = root;
-        hub.position.set(x + Math.sign(x) * 0.05, y, z);
+        const hub = BABYLON.MeshBuilder.CreateCylinder(`${prefix}Hub`, { diameter: 0.28, height: width + 0.2, tessellation: 10 }, scene);
+        hub.parent = wheelRoot;
+        hub.position.x = Math.sign(x) * 0.05;
         hub.rotation.z = Math.PI / 2;
         hub.material = mats.chrome;
+        wheels.push({ root: wheelRoot, tire, rim, hub, steers, isRear: !steers });
     }
 
-    // Exhaust and antenna.
-    const exhaust = BABYLON.MeshBuilder.CreateCylinder(`mafiaTruck${index}Exhaust`, { diameter: 0.11, height: 0.65, tessellation: 10 }, scene);
+    const exhaust = BABYLON.MeshBuilder.CreateCylinder(`${prefix}Exhaust`, { diameter: 0.11, height: 0.65, tessellation: 10 }, scene);
     exhaust.parent = root;
     exhaust.position.set(-1.4, 0.32, -3.7);
     exhaust.rotation.x = Math.PI / 2;
     exhaust.material = mats.chrome;
-    addBoxPart("Antenna", { width: 0.025, height: 1.2, depth: 0.025 }, [1.25, 3.35, 0.1], mats.darkTrim);
+    addPart("Antenna", { width: 0.025, height: 1.2, depth: 0.025 }, [1.25, 3.35, 0.1], mats.darkTrim);
 
+    root.metadata = {
+        wheels,
+        bodyParts: [root],
+        damageMarks: [],
+        paintMaterial: mats.paint,
+        paintBaseColor: spec.paintColor,
+        drumSpin: null,
+        brakeLightMaterial: mats.brake,
+        reverseLightMaterial: mats.reverse,
+    };
     return root;
 }
 

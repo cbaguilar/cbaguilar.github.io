@@ -42,6 +42,8 @@ export function createGui2d(sceneState) {
         }
 
         drawReticle(ctx, sceneState, width, height);
+        drawPlayerHealth(ctx, sceneState, width, height);
+        drawDamageOverlay(ctx, sceneState, width, height);
         if (!COARSE_POINTER) {
             drawRadar(ctx, sceneState, width, height);
             drawWeaponReadout(ctx, sceneState, width, height);
@@ -140,6 +142,42 @@ function drawLockBrackets(ctx, x, y, half) {
     ctx.restore();
 }
 
+function drawPlayerHealth(ctx, sceneState, width, height) {
+    const playerController = sceneState.playerController;
+    if (!playerController) {
+        return;
+    }
+
+    const ratio = Math.max(0, Math.min(1, (playerController.health ?? 100) / (playerController.maxHealth ?? 100)));
+    const barWidth = COARSE_POINTER ? 150 : 164;
+    const x = COARSE_POINTER ? width / 2 - barWidth / 2 : RADAR_MARGIN;
+    const y = COARSE_POINTER ? 18 : height - RADAR_MARGIN - RADAR_RADIUS * 2 - 16;
+
+    ctx.save();
+    ctx.fillStyle = "rgb(10 12 12 / 68%)";
+    roundRect(ctx, x - 2, y - 2, barWidth + 4, 12, 4);
+    ctx.fill();
+    ctx.fillStyle = ratio > 0.35 ? "rgb(104 214 92 / 95%)" : "rgb(240 84 64 / 95%)";
+    roundRect(ctx, x, y, barWidth * ratio, 8, 3);
+    ctx.fill();
+    ctx.restore();
+}
+
+function drawDamageOverlay(ctx, sceneState, width, height) {
+    const flash = sceneState.playerController?.damageFlash ?? 0;
+    if (flash <= 0.01) {
+        return;
+    }
+
+    const gradient = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.22, width / 2, height / 2, Math.max(width, height) * 0.72);
+    gradient.addColorStop(0, "rgb(160 16 10 / 0)");
+    gradient.addColorStop(1, `rgb(160 16 10 / ${Math.min(0.6, flash * 0.55)})`);
+    ctx.save();
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+}
+
 function drawLockHealth(ctx, lock, x, y, width) {
     const npc = lock.npc;
     const maxHealth = Math.max(1, npc.maxHealth || 1);
@@ -235,9 +273,20 @@ function drawRadar(ctx, sceneState, width, height) {
     }
 
     // Vehicle and jet blips.
-    const vehicle = sceneState.vehicleController?.mesh;
-    if (vehicle) {
-        const point = worldToRadar(vehicle.position.x, vehicle.position.z);
+    const vehicleControllers = sceneState.vehicleController?.vehicles ?? [];
+    if (vehicleControllers.length > 0) {
+        vehicleControllers.forEach((controller, index) => {
+            const mesh = controller.mesh;
+            const point = worldToRadar(mesh.position.x, mesh.position.z);
+            if (Math.hypot(point.x - cx, point.y - cy) > RADAR_RADIUS - 4) {
+                return;
+            }
+            ctx.fillStyle = index === 0 ? "rgb(110 200 235 / 95%)" : "rgb(226 74 58 / 95%)";
+            ctx.fillRect(point.x - 3, point.y - 3, 6, 6);
+        });
+    } else if (sceneState.vehicleController?.mesh) {
+        const mesh = sceneState.vehicleController.mesh;
+        const point = worldToRadar(mesh.position.x, mesh.position.z);
         if (Math.hypot(point.x - cx, point.y - cy) <= RADAR_RADIUS - 4) {
             ctx.fillStyle = "rgb(110 200 235 / 95%)";
             ctx.fillRect(point.x - 3, point.y - 3, 6, 6);
@@ -255,14 +304,6 @@ function drawRadar(ctx, sceneState, width, height) {
             ctx.lineTo(point.x - 3.5, point.y + 3);
             ctx.closePath();
             ctx.fill();
-        }
-    }
-
-    for (const truck of sceneState.mafiaConvoy?.trucks ?? []) {
-        const point = worldToRadar(truck.x, truck.z);
-        if (Math.hypot(point.x - cx, point.y - cy) <= RADAR_RADIUS - 4) {
-            ctx.fillStyle = "rgb(216 46 46 / 90%)";
-            ctx.fillRect(point.x - 2.5, point.y - 3.5, 5, 7);
         }
     }
 

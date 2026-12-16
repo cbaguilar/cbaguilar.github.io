@@ -1,4 +1,5 @@
 import { GAMEPAD_BUTTONS, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
+import { createMafiaPickupMesh, MAFIA_TRUCKS } from "./mafia.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
 const WORLD_LIMIT = 86;
@@ -19,9 +20,23 @@ const WHEEL_BASE = 5.8;
 const WHEEL_RADIUS = 0.62;
 const GRAVITY_ACCEL = 7.5;
 
-export function createVehicleController({ scene, collisionWorld, terrain = null }) {
-    const mesh = createVehicleMesh(scene);
+export function createVehicleController({ scene, collisionWorld, terrain = null, options = {} }) {
+    const mesh = options.mesh ?? createVehicleMesh(scene);
     const input = createInputState();
+    const settings = {
+        maxForward: MAX_FORWARD_SPEED,
+        maxReverse: MAX_REVERSE_SPEED,
+        acceleration: ENGINE_ACCELERATION,
+        brakeDeceleration: BRAKE_DECELERATION,
+        wheelBase: WHEEL_BASE,
+        wheelRadius: WHEEL_RADIUS,
+        gravityAccel: GRAVITY_ACCEL,
+        collisionRadius: VEHICLE_COLLISION_RADIUS,
+        enterDistance: ENTER_DISTANCE,
+        rootHeight: 0.8,
+        label: "Cement truck",
+        ...options.tuning,
+    };
     const movement = {
         speed: 0,
         velocity: new BABYLON.Vector3(),
@@ -41,18 +56,23 @@ export function createVehicleController({ scene, collisionWorld, terrain = null 
         exploded: false,
     };
 
-    mesh.position.set(72, 0.8 + (terrain?.getHeightAt(72, 23) ?? 0), 23);
-    mesh.rotation.y = BABYLON.Tools.ToRadians(28);
+    const spawn = options.spawn ?? { x: 72, z: 23, rotationY: BABYLON.Tools.ToRadians(28) };
+    mesh.position.set(spawn.x, settings.rootHeight + (terrain?.getHeightAt(spawn.x, spawn.z) ?? 0), spawn.z);
+    mesh.rotation.y = spawn.rotationY;
 
     const observer = scene.onBeforeRenderObservable.add(() => {
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
-        updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSeconds });
-        updateVehicleTerrainPose(mesh, terrain, movement);
-        updateDrumSpin(mesh, movement, deltaSeconds);
+        updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSeconds, settings });
+        updateVehicleTerrainPose(mesh, terrain, movement, settings.rootHeight);
+        updateDrumSpin(mesh, movement, deltaSeconds, settings);
     });
 
     return {
         mesh,
+        settings,
+        get label() {
+            return settings.label;
+        },
         get active() {
             return movement.active;
         },
@@ -86,7 +106,7 @@ export function createVehicleController({ scene, collisionWorld, terrain = null 
             }
         },
         canEnter(playerMesh) {
-            return !movement.destroyed && BABYLON.Vector3.Distance(playerMesh.position, mesh.position) <= ENTER_DISTANCE;
+            return !movement.destroyed && BABYLON.Vector3.Distance(playerMesh.position, mesh.position) <= settings.enterDistance;
         },
         enter() {
             if (movement.destroyed) {
@@ -102,11 +122,9 @@ export function createVehicleController({ scene, collisionWorld, terrain = null 
             movement.steeringAngle = 0;
             movement.handbrake = false;
             const exitOffset = getForward(mesh).scale(-4.8).add(getRight(mesh).scale(3.2));
-            playerMesh.position.set(
-                clamp(mesh.position.x + exitOffset.x, -WORLD_LIMIT, WORLD_LIMIT),
-                1,
-                clamp(mesh.position.z + exitOffset.z, -WORLD_LIMIT, WORLD_LIMIT),
-            );
+            const exitX = clamp(mesh.position.x + exitOffset.x, -WORLD_LIMIT, WORLD_LIMIT);
+            const exitZ = clamp(mesh.position.z + exitOffset.z, -WORLD_LIMIT, WORLD_LIMIT);
+            playerMesh.position.set(exitX, 1 + (terrain?.getHeightAt(exitX, exitZ) ?? 0), exitZ);
             playerMesh.rotation.y = mesh.rotation.y;
         },
         dispose() {
@@ -618,7 +636,7 @@ function createInputState() {
     };
 }
 
-function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSeconds }) {
+function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSeconds, settings }) {
     const dt = Math.min(deltaSeconds, 0.05);
     movement.damageCooldown = Math.max(0, movement.damageCooldown - dt);
     const handbrake = Boolean(input.handbrake);
@@ -647,7 +665,7 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
     let forwardSpeed = movement.velocity.x * forward.x + movement.velocity.z * forward.z;
     let lateralSpeed = movement.velocity.x * right.x + movement.velocity.z * right.z;
 
-    const speedRatio = clamp(Math.abs(forwardSpeed) / MAX_FORWARD_SPEED, 0, 1);
+    const speedRatio = clamp(Math.abs(forwardSpeed) / settings.maxForward, 0, 1);
     const maxSteerAngle = BABYLON.Tools.ToRadians(lerp(37, 14, speedRatio));
     const steeringTarget = steerInput * maxSteerAngle;
     const steerRate = steerInput === 0
@@ -660,17 +678,17 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
     // Throttle, braking and engine braking.
     if (throttle > 0) {
         if (forwardSpeed < -0.25) {
-            forwardSpeed = approach(forwardSpeed, 0, BRAKE_DECELERATION * dt);
+            forwardSpeed = approach(forwardSpeed, 0, settings.brakeDeceleration * dt);
         } else {
-            const traction = 1 - 0.55 * clamp(forwardSpeed / MAX_FORWARD_SPEED, 0, 1);
-            forwardSpeed += ENGINE_ACCELERATION * throttle * traction * dt;
+            const traction = 1 - 0.55 * clamp(forwardSpeed / settings.maxForward, 0, 1);
+            forwardSpeed += settings.acceleration * throttle * traction * dt;
         }
     } else if (throttle < 0) {
         if (forwardSpeed > 0.25) {
-            forwardSpeed = approach(forwardSpeed, 0, BRAKE_DECELERATION * -throttle * dt);
+            forwardSpeed = approach(forwardSpeed, 0, settings.brakeDeceleration * -throttle * dt);
         } else {
-            const reverseRatio = clamp(-forwardSpeed / MAX_REVERSE_SPEED, 0, 1);
-            forwardSpeed += ENGINE_ACCELERATION * 0.72 * throttle * (1 - 0.4 * reverseRatio) * dt;
+            const reverseRatio = clamp(-forwardSpeed / settings.maxReverse, 0, 1);
+            forwardSpeed += settings.acceleration * 0.72 * throttle * (1 - 0.4 * reverseRatio) * dt;
         }
     }
 
@@ -688,11 +706,11 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
     if (terrain) {
         const gradientX = (terrain.getHeightAt(mesh.position.x + 1.2, mesh.position.z) - terrain.getHeightAt(mesh.position.x - 1.2, mesh.position.z)) / 2.4;
         const gradientZ = (terrain.getHeightAt(mesh.position.x, mesh.position.z + 1.2) - terrain.getHeightAt(mesh.position.x, mesh.position.z - 1.2)) / 2.4;
-        forwardSpeed -= (gradientX * forward.x + gradientZ * forward.z) * GRAVITY_ACCEL * dt;
-        lateralSpeed -= (gradientX * right.x + gradientZ * right.z) * GRAVITY_ACCEL * 1.2 * dt;
+        forwardSpeed -= (gradientX * forward.x + gradientZ * forward.z) * settings.gravityAccel * dt;
+        lateralSpeed -= (gradientX * right.x + gradientZ * right.z) * settings.gravityAccel * 1.2 * dt;
     }
 
-    forwardSpeed = clamp(forwardSpeed, -MAX_REVERSE_SPEED, MAX_FORWARD_SPEED);
+    forwardSpeed = clamp(forwardSpeed, -settings.maxReverse, settings.maxForward);
 
     // Lateral grip: high normally, loose under handbrake or on steep banks.
     const slopeSteepness = terrain
@@ -706,7 +724,7 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
     lateralSpeed *= Math.exp(-grip * dt);
 
     if (Math.abs(forwardSpeed) > 0.04 && Math.abs(movement.steeringAngle) > 0.001) {
-        const yawRate = (forwardSpeed / WHEEL_BASE) * Math.tan(movement.steeringAngle) * (handbrake ? 1.45 : 1);
+        const yawRate = (forwardSpeed / settings.wheelBase) * Math.tan(movement.steeringAngle) * (handbrake ? 1.45 : 1);
         mesh.rotation.y += yawRate * dt;
     }
 
@@ -718,7 +736,7 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
     const previousPosition = mesh.position.clone();
     mesh.position.x = clamp(mesh.position.x + movement.velocity.x * dt, -WORLD_LIMIT, WORLD_LIMIT);
     mesh.position.z = clamp(mesh.position.z + movement.velocity.z * dt, -WORLD_LIMIT, WORLD_LIMIT);
-    const resolvedPosition = collisionWorld.resolveCircleMovement(mesh.position, previousPosition, VEHICLE_COLLISION_RADIUS);
+    const resolvedPosition = collisionWorld.resolveCircleMovement(mesh.position, previousPosition, settings.collisionRadius);
     const collided = resolvedPosition.x !== mesh.position.x || resolvedPosition.z !== mesh.position.z;
     mesh.position.x = resolvedPosition.x;
     mesh.position.z = resolvedPosition.z;
@@ -736,7 +754,7 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
     movement.bodyPitch += (targetPitch - movement.bodyPitch) * leanBlend;
     movement.bodyRoll += (targetRoll - movement.bodyRoll) * leanBlend;
 
-    movement.wheelSpin += (forwardSpeed / WHEEL_RADIUS) * dt;
+    movement.wheelSpin += (forwardSpeed / settings.wheelRadius) * dt;
     if (!handbrake) {
         movement.rearWheelSpin = movement.wheelSpin;
     }
@@ -744,14 +762,14 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
     updateVehicleDamageEffects(mesh, movement);
 }
 
-function updateDrumSpin(mesh, movement, deltaSeconds) {
+function updateDrumSpin(mesh, movement, deltaSeconds, settings) {
     const drumSpin = mesh.metadata?.drumSpin;
     if (!drumSpin) {
         return;
     }
 
     const dt = Math.min(deltaSeconds, 0.05);
-    const speedRatio = clamp(Math.abs(movement.speed) / MAX_FORWARD_SPEED, 0, 1);
+    const speedRatio = clamp(Math.abs(movement.speed) / settings.maxForward, 0, 1);
     const rate = movement.active && !movement.destroyed ? 1.15 + speedRatio * 2.8 : 0.5;
     movement.mixerSpin += rate * dt;
     drumSpin.rotation.y = movement.mixerSpin;
@@ -801,11 +819,20 @@ function updateVehicleDamageVisuals(mesh, damage) {
     const paintMaterial = mesh.metadata?.paintMaterial;
     if (paintMaterial) {
         const grime = damage / DESTROYED_DAMAGE;
-        paintMaterial.diffuseColor = new BABYLON.Color3(
-            0.87 - grime * 0.34,
-            0.86 - grime * 0.38,
-            0.82 - grime * 0.42,
-        );
+        const base = mesh.metadata?.paintBaseColor;
+        if (base) {
+            paintMaterial.diffuseColor = new BABYLON.Color3(
+                Math.max(0.01, base[0] * (1 - grime * 0.35)),
+                Math.max(0.01, base[1] * (1 - grime * 0.35)),
+                Math.max(0.01, base[2] * (1 - grime * 0.35)),
+            );
+        } else {
+            paintMaterial.diffuseColor = new BABYLON.Color3(
+                0.87 - grime * 0.34,
+                0.86 - grime * 0.38,
+                0.82 - grime * 0.42,
+            );
+        }
     }
 }
 
@@ -956,12 +983,12 @@ function getForward(mesh) {
     return new BABYLON.Vector3(Math.sin(mesh.rotation.y), 0, Math.cos(mesh.rotation.y));
 }
 
-function updateVehicleTerrainPose(mesh, terrain, movement) {
+function updateVehicleTerrainPose(mesh, terrain, movement, rootHeight = 0.8) {
     const bodyPitch = movement?.bodyPitch ?? 0;
     const bodyRoll = movement?.bodyRoll ?? 0;
 
     if (!terrain) {
-        mesh.position.y = 0.8;
+        mesh.position.y = rootHeight;
         mesh.rotation.x = bodyPitch;
         mesh.rotation.z = bodyRoll;
         return;
@@ -977,7 +1004,7 @@ function updateVehicleTerrainPose(mesh, terrain, movement) {
     const rightHeight = terrain.getHeightAt(mesh.position.x + right.x * halfWidth, mesh.position.z + right.z * halfWidth);
     const leftHeight = terrain.getHeightAt(mesh.position.x - right.x * halfWidth, mesh.position.z - right.z * halfWidth);
 
-    mesh.position.y = center + 0.8;
+    mesh.position.y = center + rootHeight;
     mesh.rotation.x = -Math.atan2(front - back, halfLength * 2) + bodyPitch;
     mesh.rotation.z = Math.atan2(leftHeight - rightHeight, halfWidth * 2) + bodyRoll;
 }
@@ -1012,4 +1039,115 @@ function seededRange(seed, min, max) {
 
 function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
+}
+
+export function createVehicleFleet({ scene, collisionWorld, terrain = null }) {
+    const cementTruck = createVehicleController({ scene, collisionWorld, terrain });
+    const pickups = MAFIA_TRUCKS.map((spec, index) => createVehicleController({
+        scene,
+        collisionWorld,
+        terrain,
+        options: {
+            mesh: createMafiaPickupMesh(scene, spec, index),
+            spawn: { x: spec.x, z: spec.z, rotationY: spec.rotationY },
+            tuning: {
+                maxForward: 24,
+                maxReverse: 9,
+                acceleration: 10.5,
+                brakeDeceleration: 26,
+                wheelBase: 4.5,
+                wheelRadius: 0.65,
+                gravityAccel: 8,
+                collisionRadius: 3.2,
+                enterDistance: 7,
+                rootHeight: 0,
+                label: "Mafia pickup",
+            },
+        },
+    }));
+    const vehicles = [cementTruck, ...pickups];
+    let activeController = null;
+
+    const fleet = {
+        vehicles,
+        primary: cementTruck,
+        get active() {
+            return Boolean(activeController?.active);
+        },
+        get mesh() {
+            return activeController?.mesh ?? cementTruck.mesh;
+        },
+        get speed() {
+            return (activeController ?? cementTruck).speed;
+        },
+        get damage() {
+            return (activeController ?? cementTruck).damage;
+        },
+        get destroyed() {
+            return (activeController ?? cementTruck).destroyed;
+        },
+        get handbrake() {
+            return (activeController ?? cementTruck).handbrake;
+        },
+        get forward() {
+            return (activeController ?? cementTruck).forward;
+        },
+        findEnterable(playerMesh) {
+            let best = null;
+            let bestDistance = Number.POSITIVE_INFINITY;
+
+            for (const controller of vehicles) {
+                if (controller.active || controller.destroyed || !controller.canEnter(playerMesh)) {
+                    continue;
+                }
+                const distance = BABYLON.Vector3.Distance(playerMesh.position, controller.mesh.position);
+                if (distance < bestDistance) {
+                    best = controller;
+                    bestDistance = distance;
+                }
+            }
+
+            return best;
+        },
+        canEnter(playerMesh) {
+            return Boolean(fleet.findEnterable(playerMesh));
+        },
+        enterNearest(playerMesh) {
+            const controller = fleet.findEnterable(playerMesh);
+            if (!controller) {
+                return null;
+            }
+            activeController = controller;
+            controller.enter();
+            return controller;
+        },
+        enter(controller) {
+            if (!controller || controller.destroyed) {
+                return null;
+            }
+            activeController = controller;
+            controller.enter();
+            return controller;
+        },
+        exit(playerMesh) {
+            if (!activeController) {
+                return;
+            }
+            activeController.exit(playerMesh);
+            activeController = null;
+        },
+        applyImpactSlowdown(multiplier) {
+            (activeController ?? cementTruck).applyImpactSlowdown(multiplier);
+        },
+        applyTestDamage(amount) {
+            cementTruck.applyTestDamage(amount);
+        },
+        dispose() {
+            for (const controller of vehicles) {
+                controller.dispose();
+            }
+        },
+    };
+
+    return fleet;
 }

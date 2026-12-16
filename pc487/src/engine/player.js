@@ -18,6 +18,8 @@ const SHOOT_POSE_SECONDS = 0.16;
 const PLAYER_COLLISION_RADIUS = 0.48;
 const JUMP_SPEED = 8.5;
 const GRAVITY = 24;
+const PLAYER_MAX_HEALTH = 100;
+const DAMAGE_GRACE_SECONDS = 0.16;
 
 export function createPlayerController({ scene, camera, collisionWorld, terrainWorld = null }) {
     const mesh = createPlayerMesh(scene);
@@ -27,6 +29,9 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
     let active = true;
     let controlsEnabled = true;
     let noclip = false;
+    let health = PLAYER_MAX_HEALTH;
+    let damageFlash = 0;
+    let damageGrace = 0;
     mesh.metadata.verticalVelocity = 0;
     mesh.metadata.grounded = true;
     mesh.metadata.jumpWasPressed = false;
@@ -36,6 +41,8 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
 
     const observer = scene.onBeforeRenderObservable.add(() => {
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
+        damageFlash = Math.max(0, damageFlash - deltaSeconds * 1.7);
+        damageGrace = Math.max(0, damageGrace - deltaSeconds);
         updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movement, desiredDirection, active, controlsEnabled, noclip, deltaSeconds });
     });
 
@@ -81,6 +88,38 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         },
         get noclip() {
             return noclip;
+        },
+        get health() {
+            return health;
+        },
+        get maxHealth() {
+            return PLAYER_MAX_HEALTH;
+        },
+        get damageFlash() {
+            return damageFlash;
+        },
+        applyDamage(amount) {
+            if (health <= 0 || damageGrace > 0) {
+                return { health, died: false };
+            }
+
+            health = Math.max(0, health - Math.max(0, amount));
+            damageFlash = 1;
+            damageGrace = DAMAGE_GRACE_SECONDS;
+
+            if (health > 0) {
+                return { health, died: false };
+            }
+
+            health = PLAYER_MAX_HEALTH;
+            damageFlash = 1;
+            mesh.position.set(0, PLAYER_HALF_HEIGHT, 0);
+            mesh.rotation.y = 0;
+            mesh.metadata.verticalVelocity = 0;
+            mesh.metadata.grounded = true;
+            movement.copyFromFloats(0, 0, 0);
+            desiredDirection.copyFromFloats(0, 0, 0);
+            return { health, died: true };
         },
         setNoclip(nextNoclip) {
             noclip = nextNoclip;

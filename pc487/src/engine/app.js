@@ -14,10 +14,10 @@ import {
 } from "./gamepad.js";
 import { createGui2d } from "./gui2d.js";
 import { createItemSystem } from "./items.js";
-import { createMafiaConvoy, isMafiaCampArea } from "./mafia.js";
+import { isMafiaCampArea } from "./mafia.js";
 import { createNpcSystem } from "./npcs.js";
 import { createPlayerController } from "./player.js";
-import { createVehicleController } from "./vehicle.js";
+import { createVehicleFleet } from "./vehicle.js";
 import { createVehicleImpactSystem } from "./vehicleImpacts.js";
 import { resetMobileMoveInput } from "./mobileInput.js";
 import { createTerrain, riverCenterZ } from "./terrain.js";
@@ -135,8 +135,8 @@ export function createPc487App({ canvas }) {
         const forward = sceneState.vehicleController.forward;
         const right = new BABYLON.Vector3(forward.z, 0, -forward.x);
         const target = vehicleMesh.position
-            .subtract(forward.scale(7.5))
-            .add(right.scale(3.2));
+            .subtract(forward.scale(4.6))
+            .add(right.scale(2.2));
 
         sceneState.playerController.setActive(true);
         playerMesh.position.set(
@@ -251,7 +251,6 @@ function createScene(engine, canvas) {
         cameraRegionController: null,
         collisionWorld: null,
         terrain: null,
-        mafiaConvoy: null,
         traversalCourse: null,
         traversalCourseController: null,
         gui2d: null,
@@ -262,11 +261,9 @@ function createScene(engine, canvas) {
 
     sceneState.terrain = createTerrain(scene);
     sceneState.roads = createRiverCorridor(scene);
-    sceneState.mafiaConvoy = createMafiaConvoy(scene);
     sceneState.buildings = [
         ...createRiparianVegetation(scene, sceneState.terrain),
         ...createMilitaryBase(scene),
-        ...sceneState.mafiaConvoy.blockers,
     ];
     sceneState.traversalCourse = createTraversalCourse(scene);
     sceneState.collisionWorld = createCollisionWorld(sceneState.buildings);
@@ -285,7 +282,7 @@ function createScene(engine, canvas) {
         collisionWorld: sceneState.collisionWorld,
         terrainWorld,
     });
-    sceneState.vehicleController = createVehicleController({
+    sceneState.vehicleController = createVehicleFleet({
         scene,
         collisionWorld: sceneState.collisionWorld,
         terrain: sceneState.terrain,
@@ -295,6 +292,8 @@ function createScene(engine, canvas) {
         scene,
         collisionWorld: sceneState.collisionWorld,
         playerController: sceneState.playerController,
+        audioSystem: sceneState.audioSystem,
+        onPromptChange: updateInteractionPrompt,
     });
     sceneState.itemSystem = createItemSystem({
         scene,
@@ -696,6 +695,9 @@ function createTestControls(sceneState) {
         get aimLockTarget() {
             return getAimLock()?.npc?.proxy?.name ?? "";
         },
+        get playerHealth() {
+            return sceneState.playerController.health;
+        },
     };
 }
 
@@ -738,11 +740,15 @@ function createInteractionController(sceneState) {
     let aircraftWasNearby = false;
 
     function enterVehicle() {
+        const controller = sceneState.vehicleController.enterNearest(sceneState.playerController.mesh);
+        if (!controller) {
+            return;
+        }
         sceneState.playerController.setActive(false);
-        sceneState.vehicleController.enter();
         sceneState.camera.lockedTarget = sceneState.vehicleController.mesh;
         applyCameraMode(sceneState.camera, "vehicle");
         gameShell?.classList.add("is-driving");
+        updateMobileVehicleButton();
     }
 
     function enterAircraft() {

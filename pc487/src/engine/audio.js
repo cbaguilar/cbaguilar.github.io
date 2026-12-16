@@ -17,6 +17,11 @@ export function createAudioSystem() {
         playGunshot() {
             sounds.gunshot.play();
         },
+        playMafiaGunshot() {
+            const shot = new Audio(`${SOUND_PATH}gunshot.wav`);
+            shot.volume = 0.24;
+            shot.play().catch(() => {});
+        },
         playNpcKnockdown() {
             sounds.npcKnockdown.play();
         },
