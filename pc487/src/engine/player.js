@@ -5,7 +5,7 @@ import {
     createEquippedStickMesh,
 } from "./items.js";
 import { getAimTarget, isAiming } from "./aiming.js";
-import { GAMEPAD_BUTTONS, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
+import { GAMEPAD_BUTTONS, consumeGamepadButton, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
 const PLAYER_HEIGHT = 2;
@@ -20,6 +20,8 @@ const JUMP_SPEED = 8.5;
 const GRAVITY = 24;
 const PLAYER_MAX_HEALTH = 100;
 const DAMAGE_GRACE_SECONDS = 0.16;
+const CROUCH_SPEED = 5.6;
+const CROUCH_HEIGHT = 1.25;
 
 export function createPlayerController({ scene, camera, collisionWorld, terrainWorld = null }) {
     const mesh = createPlayerMesh(scene);
@@ -43,6 +45,10 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
         damageFlash = Math.max(0, damageFlash - deltaSeconds * 1.7);
         damageGrace = Math.max(0, damageGrace - deltaSeconds);
+        const crouchToggle = consumeGamepadButton(GAMEPAD_BUTTONS.l3);
+        if (crouchToggle && active && controlsEnabled) {
+            input.toggleCrouch();
+        }
         updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movement, desiredDirection, active, controlsEnabled, noclip, deltaSeconds });
     });
 
@@ -59,6 +65,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         },
         playShootAnimation() {
             mesh.metadata.shootPoseTime = SHOOT_POSE_SECONDS;
+            mesh.metadata.recoil = Math.min(1.5, (mesh.metadata.recoil ?? 0) + 1);
         },
         getMuzzlePosition() {
             return getMuzzlePosition(mesh);
@@ -88,6 +95,9 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         },
         get noclip() {
             return noclip;
+        },
+        get crouching() {
+            return input.crouching;
         },
         get health() {
             return health;
@@ -119,6 +129,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
             mesh.metadata.grounded = true;
             movement.copyFromFloats(0, 0, 0);
             desiredDirection.copyFromFloats(0, 0, 0);
+            input.setCrouch(false);
             return { health, died: true };
         },
         setNoclip(nextNoclip) {
@@ -204,6 +215,7 @@ async function loadPlayerModel(scene, proxyMesh) {
             }
         }
 
+        proxyMesh.metadata.importedModelRoot = modelRoot;
         proxyMesh.metadata.fallbackModel.setEnabled(false);
         proxyMesh.metadata.animationGroups = result.animationGroups ?? [];
         proxyMesh.metadata.animationByName = new Map(proxyMesh.metadata.animationGroups.map((group) => [group.name.toLowerCase(), group]));
@@ -292,6 +304,12 @@ function createBlockHumanoid(scene, parent) {
         walkTime: 0,
         shootPoseTime: 0,
         aimBlend: 0,
+        crouchBlend: 0,
+        shootBlend: 0,
+        recoil: 0,
+        aimPitch: 0,
+        aimPitchTarget: 0,
+        importedModelRoot: null,
     };
 }
 
@@ -363,9 +381,23 @@ function equipItem({ scene, playerModel, itemId }) {
 function createInputState() {
     const pressed = new Set();
     const mobileJumpButton = document.querySelector("#mobile-jump");
+    const mobileCrouchButton = document.querySelector("#mobile-crouch");
     let mobileJumpPressed = false;
+    let crouching = false;
+
+    function setCrouch(value) {
+        crouching = Boolean(value);
+        mobileCrouchButton?.setAttribute("aria-pressed", String(crouching));
+    }
+
+    function toggleCrouch() {
+        setCrouch(!crouching);
+    }
 
     function onKeyDown(event) {
+        if (event.code === "KeyC" && !event.repeat) {
+            toggleCrouch();
+        }
         pressed.add(event.code);
     }
 
@@ -373,20 +405,28 @@ function createInputState() {
         pressed.delete(event.code);
     }
 
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    mobileJumpButton?.addEventListener("pointerdown", onMobileJumpDown);
-    mobileJumpButton?.addEventListener("pointerup", onMobileJumpUp);
-    mobileJumpButton?.addEventListener("pointercancel", onMobileJumpUp);
+    function onMobileCrouch(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleCrouch();
+    }
 
     function onMobileJumpDown(event) {
         event.preventDefault();
         mobileJumpPressed = true;
+        mobileJumpButton?.setPointerCapture?.(event.pointerId);
     }
 
     function onMobileJumpUp() {
         mobileJumpPressed = false;
     }
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    mobileJumpButton?.addEventListener("pointerdown", onMobileJumpDown);
+    mobileJumpButton?.addEventListener("pointerup", onMobileJumpUp);
+    mobileJumpButton?.addEventListener("pointercancel", onMobileJumpUp);
+    mobileCrouchButton?.addEventListener("pointerdown", onMobileCrouch);
 
     return {
         get forward() {
@@ -400,12 +440,18 @@ function createInputState() {
         get jump() {
             return pressed.has("KeyJ") || mobileJumpPressed || isGamepadButtonDown(GAMEPAD_BUTTONS.cross);
         },
+        get crouching() {
+            return crouching;
+        },
+        toggleCrouch,
+        setCrouch,
         dispose() {
             window.removeEventListener("keydown", onKeyDown);
             window.removeEventListener("keyup", onKeyUp);
             mobileJumpButton?.removeEventListener("pointerdown", onMobileJumpDown);
             mobileJumpButton?.removeEventListener("pointerup", onMobileJumpUp);
             mobileJumpButton?.removeEventListener("pointercancel", onMobileJumpUp);
+            mobileCrouchButton?.removeEventListener("pointerdown", onMobileCrouch);
         },
     };
 }
@@ -433,6 +479,7 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
     const cameraRight = BABYLON.Vector3.Cross(BABYLON.Axis.Y, cameraForward);
     cameraRight.normalize();
     const aiming = isAiming();
+    const crouching = input.crouching;
 
     desiredDirection.copyFromFloats(0, 0, 0);
     desiredDirection.addInPlace(cameraForward.scale(input.forward));
@@ -452,7 +499,7 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
         mesh.rotation.y = Math.atan2(desiredDirection.x, desiredDirection.z);
     }
 
-    const targetSpeed = inputAmount * (aiming ? 9.5 : 13);
+    const targetSpeed = inputAmount * (crouching ? CROUCH_SPEED : aiming ? 9.5 : 13);
     const acceleration = targetSpeed > 0 ? 34 : 44;
     const targetVelocity = desiredDirection.scale(targetSpeed);
     const blend = 1 - Math.exp(-acceleration * deltaSeconds);
@@ -463,7 +510,12 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
     const wasGrounded = mesh.metadata.grounded;
     const jumpPressed = input.jump && !mesh.metadata.jumpWasPressed;
     mesh.metadata.jumpWasPressed = input.jump;
-    if (wasGrounded && jumpPressed) mesh.metadata.verticalVelocity = JUMP_SPEED;
+    if (wasGrounded && jumpPressed) {
+        if (input.crouching) {
+            input.setCrouch(false);
+        }
+        mesh.metadata.verticalVelocity = JUMP_SPEED;
+    }
     mesh.metadata.verticalVelocity -= GRAVITY * deltaSeconds;
 
     const previousPosition = mesh.position.clone();
@@ -473,7 +525,7 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
         ? mesh.position
         : collisionWorld.resolveCircleMovement(mesh.position, previousPosition, PLAYER_COLLISION_RADIUS, {
             bottomY: mesh.position.y - PLAYER_HALF_HEIGHT,
-            height: PLAYER_HEIGHT,
+            height: input.crouching ? CROUCH_HEIGHT : PLAYER_HEIGHT,
         });
     const collided = !noclip && (resolvedPosition.x !== mesh.position.x || resolvedPosition.z !== mesh.position.z);
     mesh.position.x = resolvedPosition.x;
@@ -493,7 +545,22 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
         movement.scaleInPlace(0.25);
     }
 
-    updateBlockHumanoid(mesh.metadata, movement, deltaSeconds);
+    let aimPitchTarget = 0;
+    if (aiming) {
+        const aimTarget = getAimTarget();
+        if (aimTarget) {
+            const dx = aimTarget.x - mesh.position.x;
+            const dz = aimTarget.z - mesh.position.z;
+            const dy = aimTarget.y - (mesh.position.y + 1.2);
+            aimPitchTarget = Math.atan2(dy, Math.max(0.6, Math.hypot(dx, dz)));
+        } else {
+            const direction = camera.getForwardRay().direction;
+            aimPitchTarget = Math.asin(clamp(direction.y, -1, 1));
+        }
+    }
+    mesh.metadata.aimPitchTarget = clamp(aimPitchTarget, -0.65, 0.65);
+
+    updateBlockHumanoid(mesh.metadata, movement, deltaSeconds, input.crouching);
     updateButtSecondaryMotion(mesh.metadata, movement, deltaSeconds);
     updateImportedAnimation(mesh.metadata, movement, mesh.metadata.grounded);
 }
@@ -535,15 +602,27 @@ function applyCutscenePose(mesh, poseName) {
     mesh.rotation.z = 0;
     mesh.position.y = PLAYER_HALF_HEIGHT;
 
+    if (playerModel) {
+        playerModel.crouchBlend = 0;
+        playerModel.shootBlend = 0;
+        playerModel.recoil = 0;
+        playerModel.aimBlend = 0;
+        playerModel.aimPitch = 0;
+        playerModel.aimPitchTarget = 0;
+    }
+
     if (playerModel?.fallbackModel) {
         playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT;
+        playerModel.fallbackModel.scaling.y = 1;
         playerModel.torso.rotation.x = 0;
         playerModel.leftArm.rotation.x = 0;
         playerModel.leftArm.rotation.z = 0;
         playerModel.rightArm.rotation.x = 0;
         playerModel.rightArm.rotation.z = 0;
         playerModel.leftLeg.rotation.x = 0;
+        playerModel.leftLeg.rotation.z = 0;
         playerModel.rightLeg.rotation.x = 0;
+        playerModel.rightLeg.rotation.z = 0;
     }
 
     if (poseName === "lying") {
@@ -570,12 +649,31 @@ function applyCutscenePose(mesh, poseName) {
     }
 }
 
-function updateBlockHumanoid(playerModel, movement, deltaSeconds) {
-    if (!playerModel?.fallbackModel.isEnabled()) {
+function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = false) {
+    if (!playerModel) {
         return;
     }
 
     playerModel.shootPoseTime = Math.max(0, playerModel.shootPoseTime - deltaSeconds);
+    playerModel.recoil *= Math.exp(-13 * deltaSeconds);
+    if (playerModel.recoil < 0.001) {
+        playerModel.recoil = 0;
+    }
+
+    const shootTarget = playerModel.shootPoseTime > 0 ? 1 : 0;
+    playerModel.shootBlend += (shootTarget - playerModel.shootBlend) * (1 - Math.exp(-(shootTarget ? 26 : 12) * deltaSeconds));
+    const crouchTarget = crouching ? 1 : 0;
+    playerModel.crouchBlend += (crouchTarget - playerModel.crouchBlend) * (1 - Math.exp(-12 * deltaSeconds));
+    playerModel.aimPitch += ((playerModel.aimPitchTarget ?? 0) - playerModel.aimPitch) * (1 - Math.exp(-10 * deltaSeconds));
+
+    const crouch = playerModel.crouchBlend;
+    if (playerModel.importedModelRoot) {
+        playerModel.importedModelRoot.scaling.y = 1 - 0.24 * crouch;
+    }
+
+    if (!playerModel.fallbackModel.isEnabled()) {
+        return;
+    }
 
     const speed = Math.hypot(movement.x, movement.z);
     const moveAmount = Math.min(speed / 13, 1);
@@ -587,26 +685,27 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds) {
     const bob = Math.abs(Math.sin(playerModel.walkTime)) * 0.05 * moveAmount;
     const lean = -0.12 * moveAmount;
 
-    playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob;
-    playerModel.torso.rotation.x = lean;
-    playerModel.leftArm.rotation.x = counterStride * 0.65;
-    playerModel.rightArm.rotation.x = stride * 0.65;
-    playerModel.leftLeg.rotation.x = stride * 0.48;
-    playerModel.rightLeg.rotation.x = counterStride * 0.48;
-
-    if (playerModel.shootPoseTime > 0) {
-        playerModel.rightArm.rotation.x = -1.15;
-        playerModel.rightArm.rotation.z = -0.16;
-    } else {
-        playerModel.rightArm.rotation.z = 0;
-    }
+    let torsoX = lean + crouch * 0.15;
+    let leftArmX = counterStride * 0.65;
+    let rightArmX = stride * 0.65;
+    let leftArmZ = 0;
+    let rightArmZ = 0;
+    let leftLegX = stride * 0.48;
+    let rightLegX = counterStride * 0.48;
 
     if (moveAmount < 0.02) {
-        playerModel.torso.rotation.x *= 0.8;
-        playerModel.leftArm.rotation.x *= 0.8;
-        playerModel.rightArm.rotation.x *= playerModel.shootPoseTime > 0 ? 1 : 0.8;
-        playerModel.leftLeg.rotation.x *= 0.8;
-        playerModel.rightLeg.rotation.x *= 0.8;
+        torsoX *= 0.8;
+        leftArmX *= 0.8;
+        rightArmX *= 0.8;
+        leftLegX *= 0.8;
+        rightLegX *= 0.8;
+    }
+
+    const shootBlend = playerModel.shootBlend;
+    if (shootBlend > 0.001) {
+        rightArmX = lerp(rightArmX, -1.22 - playerModel.recoil * 0.18, shootBlend);
+        rightArmZ = lerp(rightArmZ, -0.16, shootBlend);
+        torsoX -= 0.07 * shootBlend;
     }
 
     const aimingRifle = isAiming()
@@ -614,17 +713,29 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds) {
     const aimBlendTarget = aimingRifle ? 1 : 0;
     playerModel.aimBlend += (aimBlendTarget - playerModel.aimBlend) * (1 - Math.exp(-14 * deltaSeconds));
 
-    if (playerModel.aimBlend > 0.01) {
-        const blend = playerModel.aimBlend;
-        const recoil = playerModel.shootPoseTime > 0 ? playerModel.shootPoseTime / SHOOT_POSE_SECONDS : 0;
-        playerModel.rightArm.rotation.x = lerp(playerModel.rightArm.rotation.x, -1.48 + recoil * 0.24, blend);
-        playerModel.rightArm.rotation.z = lerp(playerModel.rightArm.rotation.z, -0.1, blend);
-        playerModel.leftArm.rotation.x = lerp(playerModel.leftArm.rotation.x, -1.34, blend);
-        playerModel.leftArm.rotation.z = lerp(playerModel.leftArm.rotation.z, 0.16, blend);
-        playerModel.torso.rotation.x = lerp(playerModel.torso.rotation.x, -0.04, blend);
-    } else {
-        playerModel.leftArm.rotation.z = 0;
+    const aimBlend = playerModel.aimBlend;
+    if (aimBlend > 0.01) {
+        const pitch = playerModel.aimPitch;
+        const recoil = playerModel.recoil;
+        const sway = Math.sin(playerModel.walkTime * 2) * moveAmount * 0.022;
+        rightArmX = lerp(rightArmX, -1.44 - pitch * 0.55 - recoil * 0.2 + sway, aimBlend);
+        rightArmZ = lerp(rightArmZ, -0.1, aimBlend);
+        leftArmX = lerp(leftArmX, -1.34 - pitch * 0.45 - recoil * 0.08 + sway * 0.8, aimBlend);
+        leftArmZ = lerp(leftArmZ, 0.16, aimBlend);
+        torsoX = lerp(torsoX, -0.04 + pitch * 0.16 - recoil * 0.05 + crouch * 0.12, aimBlend);
     }
+
+    playerModel.fallbackModel.scaling.y = 1 - 0.34 * crouch;
+    playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob - 0.05 * crouch;
+    playerModel.torso.rotation.x = torsoX;
+    playerModel.leftArm.rotation.x = leftArmX;
+    playerModel.rightArm.rotation.x = rightArmX;
+    playerModel.leftArm.rotation.z = leftArmZ;
+    playerModel.rightArm.rotation.z = rightArmZ;
+    playerModel.leftLeg.rotation.x = leftLegX;
+    playerModel.rightLeg.rotation.x = rightLegX;
+    playerModel.leftLeg.rotation.z = -0.1 * crouch;
+    playerModel.rightLeg.rotation.z = 0.1 * crouch;
 }
 
 function clamp(value, min, max) {

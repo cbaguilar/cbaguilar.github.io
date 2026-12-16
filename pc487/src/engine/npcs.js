@@ -714,7 +714,8 @@ function updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, all
 function fireMafiaShot(npc, playerMesh, playerController, audioSystem, onPromptChange, allNpcs = []) {
     const scene = npc.proxy.getScene();
     const start = getMafiaMuzzlePosition(npc);
-    const target = playerMesh.position.add(new BABYLON.Vector3(0, 1.15, 0));
+    const crouching = Boolean(playerController.crouching);
+    const target = playerMesh.position.add(new BABYLON.Vector3(0, crouching ? 0.82 : 1.15, 0));
     const direction = target.subtract(start);
     direction.y += 0.05;
     if (direction.lengthSquared() < 0.001) {
@@ -731,7 +732,7 @@ function fireMafiaShot(npc, playerMesh, playerController, audioSystem, onPromptC
     const along = BABYLON.Vector3.Dot(toTarget, direction);
     const closest = start.add(direction.scale(Math.max(0, along)));
     const missDistance = BABYLON.Vector3.Distance(target, closest);
-    const hit = along > 0 && along < maxRange && missDistance < 0.68;
+    const hit = along > 0 && along < maxRange && missDistance < (crouching ? 0.44 : 0.68);
     const end = hit ? target : start.add(direction.scale(maxRange));
 
     if (hit) {

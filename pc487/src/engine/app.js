@@ -711,6 +711,9 @@ function createTestControls(sceneState) {
         get playerHealth() {
             return sceneState.playerController.health;
         },
+        get crouching() {
+            return sceneState.playerController.crouching;
+        },
     };
 }
 
