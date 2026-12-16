@@ -17,6 +17,7 @@ import { createPlayerController } from "./player.js";
 import { createVehicleController } from "./vehicle.js";
 import { createVehicleImpactSystem } from "./vehicleImpacts.js";
 import { resetMobileMoveInput } from "./mobileInput.js";
+import { createTerrain, riverCenterZ } from "./terrain.js";
 
 const WORLD_SIZE = 180;
 const OVERWORLD_THRESHOLD_X = 58;
@@ -158,6 +159,7 @@ export function createPc487App({ canvas }) {
         sceneState.playerController.dispose();
         sceneState.vehicleController.dispose();
         sceneState.aircraftController.dispose();
+        sceneState.terrain.dispose();
         scene.dispose();
         engine.dispose();
     }
@@ -232,6 +234,7 @@ function createScene(engine, canvas) {
         vehicleAudioController: null,
         cameraRegionController: null,
         collisionWorld: null,
+        terrain: null,
         traversalCourse: null,
         traversalCourseController: null,
         dispose: null,
@@ -239,20 +242,32 @@ function createScene(engine, canvas) {
         buildings: [],
     };
 
-    createFlatGround(scene);
+    sceneState.terrain = createTerrain(scene);
     sceneState.roads = createRiverCorridor(scene);
-    sceneState.buildings = [...createRiparianVegetation(scene), ...createMilitaryBase(scene)];
+    sceneState.buildings = [...createRiparianVegetation(scene, sceneState.terrain), ...createMilitaryBase(scene)];
     sceneState.traversalCourse = createTraversalCourse(scene);
     sceneState.collisionWorld = createCollisionWorld(sceneState.buildings);
     sceneState.audioSystem = createAudioSystem();
+    const terrainWorld = {
+        getHeightAt(position) {
+            return Math.max(
+                sceneState.terrain.getHeightAt(position.x, position.z),
+                sceneState.traversalCourse.getHeightAt(position),
+            );
+        },
+    };
     sceneState.playerController = createPlayerController({
         scene,
         camera,
         collisionWorld: sceneState.collisionWorld,
-        terrainWorld: sceneState.traversalCourse,
+        terrainWorld,
     });
-    sceneState.vehicleController = createVehicleController({ scene, collisionWorld: sceneState.collisionWorld });
-    sceneState.aircraftController = createAircraftController(scene);
+    sceneState.vehicleController = createVehicleController({
+        scene,
+        collisionWorld: sceneState.collisionWorld,
+        terrain: sceneState.terrain,
+    });
+    sceneState.aircraftController = createAircraftController(scene, sceneState.terrain);
     sceneState.npcSystem = createNpcSystem({
         scene,
         collisionWorld: sceneState.collisionWorld,
@@ -800,25 +815,6 @@ function createInteractionController(sceneState) {
     };
 }
 
-function createFlatGround(scene) {
-    const groundMaterial = new BABYLON.StandardMaterial("flatGround", scene);
-    groundMaterial.diffuseColor = new BABYLON.Color3(0.32, 0.41, 0.27);
-    groundMaterial.specularColor = new BABYLON.Color3(0.025, 0.025, 0.02);
-
-    const ground = BABYLON.MeshBuilder.CreateGround(
-        "flatWorldPlane",
-        {
-            width: WORLD_SIZE,
-            height: WORLD_SIZE,
-            subdivisions: 12,
-        },
-        scene,
-    );
-    ground.material = groundMaterial;
-
-    return ground;
-}
-
 function createMilitaryBase(scene) {
     const blockers = [];
     const runway = makeMaterial(scene, "baseRunway", 0.19, 0.21, 0.2);
@@ -933,8 +929,8 @@ function createRiverCorridor(scene) {
     }
 
     for (const trail of [
-        { name: "forestTrailStart", offset: -18, width: 7.5 },
-        { name: "forestTrailSouth", offset: 24, width: 7 },
+        { name: "forestTrailStart", offset: -10, width: 7.5 },
+        { name: "forestTrailSouth", offset: 10, width: 7 },
     ]) {
         for (let i = 0; i < 16; i += 1) {
             const t = i / 15;
@@ -951,7 +947,7 @@ function createRiverCorridor(scene) {
     return pieces;
 }
 
-function createRiparianVegetation(scene) {
+function createRiparianVegetation(scene, terrain) {
     const trunkMaterial = makeMaterial(scene, "treeTrunk", 0.28, 0.17, 0.09);
     const leafMaterial = makeMaterial(scene, "cottonwoodLeaves", 0.18, 0.42, 0.17);
     const darkLeafMaterial = makeMaterial(scene, "willowLeaves", 0.12, 0.3, 0.12);
@@ -997,6 +993,7 @@ function createRiparianVegetation(scene) {
             name: `riparianTree${i}`,
             x,
             z,
+            y: terrain?.getHeightAt(x, z) ?? 0,
             height: seededRange(i + 200, 4.2, 7.8),
             canopy: seededRange(i + 300, 2.2, 3.8),
             trunkMaterial,
@@ -1013,6 +1010,7 @@ function createRiparianVegetation(scene) {
             name: nearWater ? `riverReed${i}` : `sageScrub${i}`,
             x,
             z,
+            y: terrain?.getHeightAt(x, z) ?? 0,
             scale: seededRange(i + 600, nearWater ? 0.45 : 0.75, nearWater ? 0.9 : 1.45),
             material: nearWater ? reedMaterial : scrubMaterial,
         });
@@ -1202,7 +1200,7 @@ function createMudBog(scene, spec, material) {
 
 function createTree(scene, spec) {
     const root = new BABYLON.TransformNode(spec.name, scene);
-    root.position.set(spec.x, 0, spec.z);
+    root.position.set(spec.x, spec.y ?? 0, spec.z);
 
     const trunk = BABYLON.MeshBuilder.CreateCylinder(`${spec.name}Trunk`, {
         diameterTop: 0.38,
@@ -1238,7 +1236,7 @@ function createShrub(scene, spec) {
         diameter: spec.scale,
         segments: 7,
     }, scene);
-    shrub.position.set(spec.x, spec.scale * 0.34, spec.z);
+    shrub.position.set(spec.x, (spec.y ?? 0) + spec.scale * 0.34, spec.z);
     shrub.scaling.y = 0.55;
     shrub.material = spec.material;
     return shrub;
@@ -1274,9 +1272,7 @@ function addFlatBox(scene, name, size, position, rotationY, material) {
     return box;
 }
 
-function riverZ(x) {
-    return Math.sin(x * 0.055) * 13 + Math.sin(x * 0.12 + 1.7) * 5;
-}
+const riverZ = riverCenterZ;
 
 function riverAngle(x) {
     const dz = riverZ(x + 1) - riverZ(x - 1);

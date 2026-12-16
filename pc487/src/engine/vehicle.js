@@ -11,7 +11,7 @@ const SMOKE_DAMAGE = 45;
 const FIRE_DAMAGE = 74;
 const DESTROYED_DAMAGE = 100;
 
-export function createVehicleController({ scene, collisionWorld }) {
+export function createVehicleController({ scene, collisionWorld, terrain = null }) {
     const mesh = createVehicleMesh(scene);
     const input = createInputState();
     const movement = {
@@ -27,12 +27,13 @@ export function createVehicleController({ scene, collisionWorld }) {
         exploded: false,
     };
 
-    mesh.position.set(72, 0.8, 23);
+    mesh.position.set(72, 0.8 + (terrain?.getHeightAt(72, 23) ?? 0), 23);
     mesh.rotation.y = BABYLON.Tools.ToRadians(28);
 
     const observer = scene.onBeforeRenderObservable.add(() => {
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
         updateVehicle({ mesh, collisionWorld, input, movement, deltaSeconds });
+        updateVehicleTerrainPose(mesh, terrain);
     });
 
     return {
@@ -375,7 +376,6 @@ function updateVehicle({ mesh, collisionWorld, input, movement, deltaSeconds }) 
     const collided = resolvedPosition.x !== mesh.position.x || resolvedPosition.z !== mesh.position.z;
     mesh.position.x = resolvedPosition.x;
     mesh.position.z = resolvedPosition.z;
-    mesh.position.y = 0.8;
 
     if (collided) {
         applySurfaceImpactDamage(mesh, movement, Math.abs(speedBeforeCollision));
@@ -561,6 +561,29 @@ function updateWheelVisuals(mesh, movement) {
 
 function getForward(mesh) {
     return new BABYLON.Vector3(Math.sin(mesh.rotation.y), 0, Math.cos(mesh.rotation.y));
+}
+
+function updateVehicleTerrainPose(mesh, terrain) {
+    if (!terrain) {
+        mesh.position.y = 0.8;
+        mesh.rotation.x = 0;
+        mesh.rotation.z = 0;
+        return;
+    }
+
+    const forward = getForward(mesh);
+    const right = getRight(mesh);
+    const halfLength = 3.6;
+    const halfWidth = 1.7;
+    const center = terrain.getHeightAt(mesh.position.x, mesh.position.z);
+    const front = terrain.getHeightAt(mesh.position.x + forward.x * halfLength, mesh.position.z + forward.z * halfLength);
+    const back = terrain.getHeightAt(mesh.position.x - forward.x * halfLength, mesh.position.z - forward.z * halfLength);
+    const rightHeight = terrain.getHeightAt(mesh.position.x + right.x * halfWidth, mesh.position.z + right.z * halfWidth);
+    const leftHeight = terrain.getHeightAt(mesh.position.x - right.x * halfWidth, mesh.position.z - right.z * halfWidth);
+
+    mesh.position.y = center + 0.8;
+    mesh.rotation.x = -Math.atan2(front - back, halfLength * 2);
+    mesh.rotation.z = Math.atan2(leftHeight - rightHeight, halfWidth * 2);
 }
 
 function getRight(mesh) {

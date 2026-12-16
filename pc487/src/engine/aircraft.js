@@ -12,16 +12,16 @@ const GROUND_HEIGHT = 1.45;
 const GRAVITY = 9.8;
 const WORLD_LIMIT = 88;
 
-export function createAircraftController(scene) {
+export function createAircraftController(scene, terrain = null) {
     const mesh = createJet(scene);
     const input = createFlightInput();
     const motion = { active: false, speed: 0, pitch: 0, bank: 0, verticalSpeed: 0 };
-    mesh.position.set(67, GROUND_HEIGHT, -69);
+    mesh.position.set(67, GROUND_HEIGHT + (terrain?.getHeightAt(67, -69) ?? 0), -69);
     mesh.rotation.y = 0;
 
     const observer = scene.onBeforeRenderObservable.add(() => {
         const dt = Math.min(scene.getEngine().getDeltaTime() / 1000, 1 / 20);
-        updateAircraft(mesh, input, motion, dt);
+        updateAircraft(mesh, input, motion, dt, terrain);
     });
 
     return {
@@ -41,8 +41,12 @@ export function createAircraftController(scene) {
             motion.pitch = 0;
             motion.bank = 0;
             motion.verticalSpeed = 0;
-            mesh.position.y = GROUND_HEIGHT;
-            playerMesh.position.set(mesh.position.x - 5, 1, mesh.position.z - 5);
+            mesh.position.y = GROUND_HEIGHT + (terrain?.getHeightAt(mesh.position.x, mesh.position.z) ?? 0);
+            playerMesh.position.set(
+                mesh.position.x - 5,
+                1 + (terrain?.getHeightAt(mesh.position.x - 5, mesh.position.z - 5) ?? 0),
+                mesh.position.z - 5,
+            );
             playerMesh.rotation.y = mesh.rotation.y;
             resetMobileMoveInput();
         },
@@ -54,9 +58,10 @@ export function createAircraftController(scene) {
     };
 }
 
-function updateAircraft(mesh, input, motion, dt) {
+function updateAircraft(mesh, input, motion, dt, terrain = null) {
     if (!motion.active) return;
 
+    const groundY = GROUND_HEIGHT + (terrain?.getHeightAt(mesh.position.x, mesh.position.z) ?? 0);
     const throttle = input.throttle;
     const braking = throttle < 0;
     motion.speed = clamp(
@@ -69,7 +74,7 @@ function updateAircraft(mesh, input, motion, dt) {
         motion.speed = Math.max(0, motion.speed - 2.2 * dt);
     }
 
-    const onGround = mesh.position.y <= GROUND_HEIGHT + 0.03;
+    const onGround = mesh.position.y <= groundY + 0.03;
     if (onGround && throttle === 0) {
         motion.speed = Math.max(0, motion.speed - 4 * dt);
     }
@@ -111,12 +116,19 @@ function updateAircraft(mesh, input, motion, dt) {
     const forwardZ = Math.cos(mesh.rotation.y);
     mesh.position.x = clamp(mesh.position.x + forwardX * motion.speed * dt, -WORLD_LIMIT, WORLD_LIMIT);
     mesh.position.z = clamp(mesh.position.z + forwardZ * motion.speed * dt, -WORLD_LIMIT, WORLD_LIMIT);
-    mesh.position.y = clamp(mesh.position.y + motion.verticalSpeed * dt, GROUND_HEIGHT, 82);
+    mesh.position.y = clamp(mesh.position.y + motion.verticalSpeed * dt, groundY, 82);
 
-    if (mesh.position.y <= GROUND_HEIGHT + 0.001 && motion.verticalSpeed < 0) {
+    const currentGroundY = GROUND_HEIGHT + (terrain?.getHeightAt(mesh.position.x, mesh.position.z) ?? 0);
+    if (mesh.position.y < currentGroundY) {
+        mesh.position.y = currentGroundY;
+    }
+
+    if (mesh.position.y <= currentGroundY + 0.001 && motion.verticalSpeed < 0) {
         motion.verticalSpeed = 0;
         motion.pitch = Math.min(motion.pitch, 0.04);
         mesh.rotation.x = -motion.pitch;
+        mesh.rotation.z = approach(mesh.rotation.z, 0, 1.4 * dt);
+        motion.bank = approach(motion.bank, 0, 1.4 * dt);
     }
 }
 
