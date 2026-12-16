@@ -1,4 +1,4 @@
-import { getGamepadMoveInput } from "./gamepad.js";
+import { GAMEPAD_BUTTONS, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
 const WORLD_LIMIT = 86;
@@ -11,13 +11,27 @@ const SMOKE_DAMAGE = 45;
 const FIRE_DAMAGE = 74;
 const DESTROYED_DAMAGE = 100;
 
+const MAX_FORWARD_SPEED = 26;
+const MAX_REVERSE_SPEED = 9;
+const ENGINE_ACCELERATION = 7.2;
+const BRAKE_DECELERATION = 24;
+const WHEEL_BASE = 5.8;
+const WHEEL_RADIUS = 0.62;
+const GRAVITY_ACCEL = 7.5;
+
 export function createVehicleController({ scene, collisionWorld, terrain = null }) {
     const mesh = createVehicleMesh(scene);
     const input = createInputState();
     const movement = {
         speed: 0,
+        velocity: new BABYLON.Vector3(),
         steeringAngle: 0,
         wheelSpin: 0,
+        rearWheelSpin: 0,
+        bodyPitch: 0,
+        bodyRoll: 0,
+        mixerSpin: 0,
+        handbrake: false,
         active: false,
         damage: 0,
         damageCooldown: 0,
@@ -32,8 +46,9 @@ export function createVehicleController({ scene, collisionWorld, terrain = null 
 
     const observer = scene.onBeforeRenderObservable.add(() => {
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
-        updateVehicle({ mesh, collisionWorld, input, movement, deltaSeconds });
-        updateVehicleTerrainPose(mesh, terrain);
+        updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSeconds });
+        updateVehicleTerrainPose(mesh, terrain, movement);
+        updateDrumSpin(mesh, movement, deltaSeconds);
     });
 
     return {
@@ -50,11 +65,15 @@ export function createVehicleController({ scene, collisionWorld, terrain = null 
         get destroyed() {
             return movement.destroyed;
         },
+        get handbrake() {
+            return movement.handbrake;
+        },
         get forward() {
             return getForward(mesh);
         },
         applyImpactSlowdown(multiplier) {
             movement.speed *= multiplier;
+            movement.velocity.scaleInPlace(multiplier);
         },
         applyTestDamage(amount) {
             movement.damage = clamp(movement.damage + amount, 0, DESTROYED_DAMAGE);
@@ -79,7 +98,9 @@ export function createVehicleController({ scene, collisionWorld, terrain = null 
         exit(playerMesh) {
             movement.active = false;
             movement.speed = 0;
+            movement.velocity.setAll(0);
             movement.steeringAngle = 0;
+            movement.handbrake = false;
             const exitOffset = getForward(mesh).scale(-4.8).add(getRight(mesh).scale(3.2));
             playerMesh.position.set(
                 clamp(mesh.position.x + exitOffset.x, -WORLD_LIMIT, WORLD_LIMIT),
@@ -110,90 +131,268 @@ function createVehicleMesh(scene) {
     );
     root.visibility = 0;
 
-    const whitePaint = makeMaterial(scene, "truckWhitePaint", 0.86, 0.84, 0.76);
-    const darkTrim = makeMaterial(scene, "truckDarkTrim", 0.08, 0.085, 0.08);
-    const glassMaterial = makeMaterial(scene, "truckGlass", 0.08, 0.18, 0.22);
-    const tireMaterial = makeMaterial(scene, "vehicleTires", 0.02, 0.02, 0.018);
-    const rimMaterial = makeMaterial(scene, "truckWheelRims", 0.7, 0.68, 0.6);
-    const redStripe = makeMaterial(scene, "mixerRedStripe", 0.74, 0.05, 0.04);
-    const blueStripe = makeMaterial(scene, "mixerBlueStripe", 0.02, 0.12, 0.38);
-    const amberMaterial = makeMaterial(scene, "truckAmberLights", 1.0, 0.52, 0.08);
-    const dentMaterial = makeMaterial(scene, "truckImpactScars", 0.08, 0.07, 0.055);
+    const paint = makeMaterial(scene, "truckWhitePaint", 0.87, 0.86, 0.82, 0.2);
+    const chrome = makeMaterial(scene, "truckChrome", 0.68, 0.7, 0.72, 0.75);
+    const darkTrim = makeMaterial(scene, "truckDarkTrim", 0.055, 0.06, 0.06, 0.12);
+    const railMetal = makeMaterial(scene, "truckFrameMetal", 0.17, 0.18, 0.18, 0.15);
+    const glass = makeMaterial(scene, "truckGlass", 0.05, 0.12, 0.16, 0.85);
+    const tireMaterial = makeMaterial(scene, "vehicleTires", 0.018, 0.018, 0.017, 0.04);
+    const rimMaterial = makeMaterial(scene, "truckWheelRims", 0.58, 0.6, 0.61, 0.55);
+    const redStripe = makeMaterial(scene, "mixerRedStripe", 0.64, 0.035, 0.035, 0.25);
+    const blueStripe = makeMaterial(scene, "mixerBlueStripe", 0.022, 0.075, 0.28, 0.25);
+    const amberMaterial = makeMaterial(scene, "truckAmberLights", 1.0, 0.5, 0.07, 0.1);
+    amberMaterial.emissiveColor = new BABYLON.Color3(0.36, 0.15, 0.01);
+    const headlightMaterial = makeMaterial(scene, "truckHeadlights", 0.95, 0.93, 0.85, 0.35);
+    headlightMaterial.emissiveColor = new BABYLON.Color3(0.42, 0.4, 0.32);
+    const brakeLightMaterial = makeMaterial(scene, "truckBrakeLights", 0.34, 0.025, 0.02, 0.2);
+    const reverseLightMaterial = makeMaterial(scene, "truckReverseLights", 0.66, 0.65, 0.58, 0.25);
+    const dentMaterial = makeMaterial(scene, "truckImpactScars", 0.08, 0.07, 0.055, 0.05);
 
-    const bodyParts = [
-        addBox(scene, root, "truckChassis", { width: 4.1, height: 0.45, depth: 8.6 }, [0, -0.05, 0.25], darkTrim),
-        addBox(scene, root, "truckCab", { width: 3.4, height: 1.9, depth: 2.6 }, [0, 1.0, 2.55], whitePaint),
-        addBox(scene, root, "truckHood", { width: 3.4, height: 1.0, depth: 1.6 }, [0, 0.58, 4.65], whitePaint),
-    ];
-    addBox(scene, root, "truckGrille", { width: 2.2, height: 1.05, depth: 0.14 }, [0, 0.62, 5.49], darkTrim);
+    // Chassis rails and rear mixer subframe.
+    addBox(scene, root, "truckChassisRailL", { width: 0.28, height: 0.38, depth: 8.9 }, [-0.92, 0.46, 0.35], railMetal);
+    addBox(scene, root, "truckChassisRailR", { width: 0.28, height: 0.38, depth: 8.9 }, [0.92, 0.46, 0.35], railMetal);
+    addBox(scene, root, "rearMixerFrame", { width: 3.45, height: 0.3, depth: 5.05 }, [0, 0.68, -1.45], paint);
+    addBox(scene, root, "rearFrameCross", { width: 3.9, height: 0.34, depth: 0.28 }, [0, 0.55, -4.25], paint);
 
-    const windshield = addBox(scene, root, "truckWindshield", { width: 2.7, height: 0.78, depth: 0.08 }, [0, 1.42, 3.91], glassMaterial);
-    windshield.rotation.x = BABYLON.Tools.ToRadians(-8);
+    // Conventional cab and long hood.
+    addBox(scene, root, "truckCabLower", { width: 3.2, height: 1.28, depth: 2.25 }, [0, 1.12, 2.28], paint);
+    addBox(scene, root, "truckCabUpper", { width: 3.02, height: 0.88, depth: 1.95 }, [0, 2.16, 2.18], paint);
+    addBox(scene, root, "truckCabRoof", { width: 3.05, height: 0.12, depth: 2.02 }, [0, 2.65, 2.17], paint);
+    addBox(scene, root, "truckHood", { width: 2.72, height: 0.72, depth: 2.05 }, [0, 1.0, 4.42], paint);
+    addBox(scene, root, "truckHoodTop", { width: 2.3, height: 0.22, depth: 1.85 }, [0, 1.42, 4.32], paint);
 
-    const mixer = BABYLON.MeshBuilder.CreateCylinder(
-        "mixerDrum",
-        {
-            diameterTop: 2.65,
-            diameterBottom: 3.05,
-            height: 4.2,
-            tessellation: 28,
-        },
-        scene,
-    );
-    mixer.parent = root;
-    mixer.position.set(0, 1.22, -1.1);
-    mixer.rotation.x = BABYLON.Tools.ToRadians(90);
-    mixer.rotation.z = BABYLON.Tools.ToRadians(-7);
-    mixer.material = whitePaint;
+    const windshield = addBox(scene, root, "truckWindshield", { width: 2.62, height: 0.7, depth: 0.06 }, [0, 2.14, 3.16], glass);
+    windshield.rotation.x = BABYLON.Tools.ToRadians(-7);
+    addBox(scene, root, "truckSideWindowL", { width: 0.05, height: 0.62, depth: 0.95 }, [-1.53, 2.14, 2.38], glass);
+    addBox(scene, root, "truckSideWindowR", { width: 0.05, height: 0.62, depth: 0.95 }, [1.53, 2.14, 2.38], glass);
+    addBox(scene, root, "truckDoorLineL", { width: 0.035, height: 1.35, depth: 0.05 }, [-1.62, 1.35, 2.75], darkTrim);
+    addBox(scene, root, "truckDoorLineR", { width: 0.035, height: 1.35, depth: 0.05 }, [1.62, 1.35, 2.75], darkTrim);
+    addBox(scene, root, "truckDoorHandleL", { width: 0.06, height: 0.08, depth: 0.28 }, [-1.64, 1.56, 2.05], chrome);
+    addBox(scene, root, "truckDoorHandleR", { width: 0.06, height: 0.08, depth: 0.28 }, [1.64, 1.56, 2.05], chrome);
 
-    const redBand = createMixerBand(scene, root, "mixerRedBand", redStripe, -0.7);
-    const blueBand = createMixerBand(scene, root, "mixerBlueBand", blueStripe, 0.15);
-    redBand.rotation.z = BABYLON.Tools.ToRadians(-7);
-    blueBand.rotation.z = BABYLON.Tools.ToRadians(-7);
+    // Roof visor, marker lights, mirrors and exhaust stacks.
+    const visor = addBox(scene, root, "truckRoofVisor", { width: 3.02, height: 0.1, depth: 0.5 }, [0, 2.66, 2.95], paint);
+    visor.rotation.x = BABYLON.Tools.ToRadians(-12);
 
-    addBox(scene, root, "rearMixerFrame", { width: 3.8, height: 1.4, depth: 0.45 }, [0, 0.78, -3.55], darkTrim);
+    for (let i = 0; i < 5; i += 1) {
+        const marker = addSphere(scene, root, "truckRoofMarker", 0.14, [-1.1 + i * 0.55, 2.73, 2.78], amberMaterial);
+        marker.scaling.y = 0.75;
+    }
 
-    const chute = addBox(scene, root, "pourChute", { width: 0.45, height: 0.24, depth: 2.2 }, [0, 0.15, -5.05], darkTrim);
-    chute.rotation.x = BABYLON.Tools.ToRadians(-12);
+    for (const side of [-1, 1]) {
+        addBox(scene, root, `truckMirrorArm${side}`, { width: 0.4, height: 0.05, depth: 0.06 }, [side * 1.82, 2.2, 3.08], darkTrim);
+        addBox(scene, root, `truckMirror${side}`, { width: 0.12, height: 0.52, depth: 0.34 }, [side * 1.98, 2.05, 3.12], darkTrim);
+        addCylinder(scene, root, `truckExhaust${side}`, { diameter: 0.2, height: 2.35 }, [side * 1.86, 2.05, 1.02], chrome);
+        addBox(scene, root, `truckExhaustShield${side}`, { width: 0.26, height: 0.85, depth: 0.26 }, [side * 1.86, 1.75, 1.02], darkTrim);
 
+        // Steps and fuel/battery boxes under the cab.
+        addBox(scene, root, `truckStepUpper${side}`, { width: 0.46, height: 0.1, depth: 1.05 }, [side * 1.78, 0.36, 2.35], chrome);
+        addBox(scene, root, `truckStepLower${side}`, { width: 0.46, height: 0.1, depth: 1.05 }, [side * 1.88, 0.05, 2.35], darkTrim);
+        addBox(scene, root, `truckCabFender${side}`, { width: 0.62, height: 0.42, depth: 1.65 }, [side * 1.92, 0.75, 2.55], paint);
+    }
+
+    // Fuel tank on the left, battery/tool box on the right.
     const fuelTank = BABYLON.MeshBuilder.CreateCylinder(
         "truckFuelTank",
-        {
-            diameter: 0.7,
-            height: 1.65,
-            tessellation: 16,
-        },
+        { diameter: 0.74, height: 1.85, tessellation: 18 },
         scene,
     );
     fuelTank.parent = root;
-    fuelTank.position.set(-2.25, 0.15, 1.45);
-    fuelTank.rotation.z = Math.PI / 2;
-    fuelTank.material = rimMaterial;
+    fuelTank.position.set(-1.93, 0.42, 0.95);
+    fuelTank.rotation.x = Math.PI / 2;
+    fuelTank.material = chrome;
+    addBox(scene, root, "truckFuelTankStrapA", { width: 0.8, height: 0.08, depth: 0.12 }, [-1.93, 0.42, 0.5], darkTrim);
+    addBox(scene, root, "truckFuelTankStrapB", { width: 0.8, height: 0.08, depth: 0.12 }, [-1.93, 0.42, 1.4], darkTrim);
+    addBox(scene, root, "truckBatteryBox", { width: 0.72, height: 0.58, depth: 1.0 }, [1.93, 0.42, 1.25], paint);
+    addBox(scene, root, "truckBatteryBoxLid", { width: 0.74, height: 0.08, depth: 1.02 }, [1.93, 0.72, 1.25], chrome);
 
-    addBox(scene, root, "leftMirror", { width: 0.08, height: 0.42, depth: 0.56 }, [-1.92, 1.36, 3.65], darkTrim);
-    addBox(scene, root, "rightMirror", { width: 0.08, height: 0.42, depth: 0.56 }, [1.92, 1.36, 3.65], darkTrim);
-    addBox(scene, root, "frontBumper", { width: 3.7, height: 0.32, depth: 0.28 }, [0, 0.02, 5.56], rimMaterial);
+    // Chrome grille, front bumper, fenders, headlights.
+    addBox(scene, root, "truckGrilleFrame", { width: 2.12, height: 1.02, depth: 0.12 }, [0, 1.0, 5.42], chrome);
+    addBox(scene, root, "truckGrilleCore", { width: 1.82, height: 0.86, depth: 0.14 }, [0, 1.0, 5.46], darkTrim);
+    for (let i = 0; i < 8; i += 1) {
+        addBox(scene, root, "truckGrilleBar", { width: 0.07, height: 0.82, depth: 0.06 }, [-0.77 + i * 0.22, 1.0, 5.53], chrome);
+    }
+    addBox(scene, root, "truckGrilleTopTrim", { width: 2.24, height: 0.1, depth: 0.18 }, [0, 1.55, 5.42], chrome);
+    addBox(scene, root, "frontBumper", { width: 4.16, height: 0.4, depth: 0.42 }, [0, 0.26, 5.48], chrome);
+    addBox(scene, root, "frontBumperLower", { width: 3.7, height: 0.18, depth: 0.26 }, [0, 0.01, 5.5], darkTrim);
 
-    for (const x of [-0.9, 0, 0.9]) {
-        const marker = BABYLON.MeshBuilder.CreateSphere("cabMarkerLight", { diameter: 0.18, segments: 8 }, scene);
-        marker.parent = root;
-        marker.position.set(x, 2.03, 3.55);
-        marker.material = amberMaterial;
+    for (const side of [-1, 1]) {
+        addBox(scene, root, `truckFrontFender${side}`, { width: 0.78, height: 0.46, depth: 1.72 }, [side * 1.94, 0.67, 4.04], paint);
+        addBox(scene, root, `truckHeadlightBezel${side}`, { width: 0.42, height: 0.34, depth: 0.12 }, [side * 1.36, 0.86, 5.38], chrome);
+        const light = addBox(scene, root, `truckHeadlight${side}`, { width: 0.3, height: 0.24, depth: 0.06 }, [side * 1.36, 0.86, 5.46], headlightMaterial);
+        light.material = headlightMaterial;
+        addBox(scene, root, `truckAmberSignal${side}`, { width: 0.24, height: 0.16, depth: 0.08 }, [side * 1.78, 0.62, 5.44], amberMaterial);
     }
 
+    // Mirrored cab-door CEMEX-style decals.
+    const doorLogoMaterial = createLogoMaterial(scene, "truckDoorLogoMaterial", 256, 96, "CEMEX", 1.0, true);
+    for (const side of [-1, 1]) {
+        const logo = BABYLON.MeshBuilder.CreatePlane("truckDoorLogo", { width: 1.15, height: 0.42 }, scene);
+        logo.parent = root;
+        logo.position.set(side * 1.64, 1.42, 2.28);
+        logo.rotation.y = side * Math.PI / 2;
+        logo.material = doorLogoMaterial;
+        logo.isPickable = false;
+    }
+
+    // Mixer drum with a tilted axis and a spinning shell.
+    const drumTilt = new BABYLON.TransformNode("mixerDrumTilt", scene);
+    drumTilt.parent = root;
+    drumTilt.position.set(0, 1.86, -1.42);
+    drumTilt.rotation.x = -Math.PI / 2 + 0.13;
+
+    const drumSpin = new BABYLON.TransformNode("mixerDrumSpin", scene);
+    drumSpin.parent = drumTilt;
+
+    const drumProfile = [
+        { y: -2.3, r: 0.66 },
+        { y: -2.0, r: 0.94 },
+        { y: -1.68, r: 1.16 },
+        { y: -1.12, r: 1.32 },
+        { y: -0.5, r: 1.4 },
+        { y: 0.4, r: 1.43 },
+        { y: 1.1, r: 1.44 },
+        { y: 1.82, r: 1.23 },
+        { y: 2.12, r: 1.03 },
+        { y: 2.3, r: 0.92 },
+    ];
+
+    for (let i = 0; i < drumProfile.length - 1; i += 1) {
+        const from = drumProfile[i];
+        const to = drumProfile[i + 1];
+        addCylinder(
+            scene,
+            drumSpin,
+            `mixerDrumShell${i}`,
+            {
+                diameterBottom: from.r * 2,
+                diameterTop: to.r * 2,
+                height: to.y - from.y,
+                tessellation: 28,
+            },
+            [0, (from.y + to.y) / 2, 0],
+            paint,
+        );
+    }
+    addSphere(scene, drumSpin, "mixerDrumFrontCap", 1.32, [0, -2.32, 0], paint).scaling.set(1, 0.5, 1);
+    addCylinder(scene, drumSpin, "mixerDrumRearOpening", { diameter: 1.72, height: 0.06, tessellation: 28 }, [0, 2.31, 0], darkTrim);
+
+    // Red and blue livery bands that spin with the shell.
+    addCylinder(
+        scene,
+        drumSpin,
+        "mixerBlueBand",
+        {
+            diameterBottom: 2.38,
+            diameterTop: 2.68,
+            height: 0.58,
+            tessellation: 28,
+        },
+        [0, -1.4, 0],
+        blueStripe,
+    );
+    addCylinder(
+        scene,
+        drumSpin,
+        "mixerRedBand",
+        {
+            diameterBottom: 2.75,
+            diameterTop: 2.86,
+            height: 0.62,
+            tessellation: 28,
+        },
+        [0, -0.81, 0],
+        redStripe,
+    );
+
+    // Rotating logos and rivet rows make the drum spin readable.
+    const drumLogoMaterial = createLogoMaterial(scene, "mixerDrumLogoMaterial", 256, 96, "CEMEX", 1.0);
+    for (const angle of [0, Math.PI * 0.52, Math.PI * 1.08, Math.PI * 1.55]) {
+        const logo = BABYLON.MeshBuilder.CreatePlane("mixerDrumLogo", { width: 1.25, height: 0.46 }, scene);
+        logo.parent = drumSpin;
+        logo.position.set(Math.sin(angle) * 1.45, 0.42, Math.cos(angle) * 1.45);
+        logo.rotation.y = angle;
+        logo.material = drumLogoMaterial;
+        logo.isPickable = false;
+    }
+    for (const angle of [Math.PI / 2, Math.PI * 1.5]) {
+        for (let i = 0; i < 7; i += 1) {
+            addSphere(
+                scene,
+                drumSpin,
+                "mixerDrumRivet",
+                0.075,
+                [Math.sin(angle) * 1.445, -1.05 + i * 0.48, Math.cos(angle) * 1.445],
+                chrome,
+            );
+        }
+    }
+
+    // Mixer pedestals, rollers, hopper, chute, ladder, water tank.
+    addBox(scene, root, "mixerFrontPedestal", { width: 2.0, height: 0.75, depth: 0.5 }, [0, 1.1, 0.72], paint);
+    addBox(scene, root, "mixerRearPedestal", { width: 2.0, height: 1.15, depth: 0.5 }, [0, 1.25, -3.05], paint);
+    addBox(scene, root, "mixerFrontRoller", { width: 1.6, height: 0.22, depth: 0.32 }, [0, 1.24, 0.62], railMetal);
+    addBox(scene, root, "mixerRearRoller", { width: 1.6, height: 0.22, depth: 0.32 }, [0, 1.44, -3.16], railMetal);
+
+    const hopper = BABYLON.MeshBuilder.CreateCylinder(
+        "mixerHopper",
+        { diameterTop: 1.72, diameterBottom: 0.92, height: 0.95, tessellation: 4 },
+        scene,
+    );
+    hopper.parent = root;
+    hopper.position.set(0, 2.28, -3.92);
+    hopper.rotation.y = Math.PI / 4;
+    hopper.rotation.x = BABYLON.Tools.ToRadians(-14);
+    hopper.material = paint;
+
+    const chuteUpper = addBox(scene, root, "pourChuteUpper", { width: 1.12, height: 0.24, depth: 2.3 }, [0, 1.62, -4.95], paint);
+    chuteUpper.rotation.x = BABYLON.Tools.ToRadians(-20);
+    const chuteLower = addBox(scene, root, "pourChuteLower", { width: 0.92, height: 0.2, depth: 1.2 }, [0, 1.02, -6.35], paint);
+    chuteLower.rotation.x = BABYLON.Tools.ToRadians(-32);
+    addBox(scene, root, "pourChuteLip", { width: 0.88, height: 0.16, depth: 0.14 }, [0, 0.66, -6.9], darkTrim).rotation.x = BABYLON.Tools.ToRadians(-32);
+
+    // Rear access ladder on the right side.
+    for (const z of [-3.28, -2.72]) {
+        addBox(scene, root, "mixerLadderRail", { width: 0.08, height: 2.15, depth: 0.08 }, [1.36, 1.72, z], chrome);
+    }
+    for (let i = 0; i < 5; i += 1) {
+        addBox(scene, root, "mixerLadderRung", { width: 0.08, height: 0.07, depth: 0.56 }, [1.36, 0.78 + i * 0.38, -3.0], chrome);
+    }
+    addBox(scene, root, "mixerLadderTopGuard", { width: 0.08, height: 0.74, depth: 0.08 }, [1.36, 2.36, -3.28], chrome);
+
+    const waterTank = BABYLON.MeshBuilder.CreateCylinder(
+        "mixerWaterTank",
+        { diameter: 0.58, height: 1.65, tessellation: 16 },
+        scene,
+    );
+    waterTank.parent = root;
+    waterTank.position.set(-1.5, 1.02, -0.05);
+    waterTank.rotation.x = Math.PI / 2;
+    waterTank.material = chrome;
+
+    // Rear mudguards, tail lights, license plate and mudflaps.
+    for (const side of [-1, 1]) {
+        addBox(scene, root, `truckRearFender${side}`, { width: 0.98, height: 0.14, depth: 3.15 }, [side * 1.86, 0.62, -2.42], paint);
+        addBox(scene, root, `truckRearMudflap${side}`, { width: 0.78, height: 0.6, depth: 0.08 }, [side * 1.9, 0.27, -3.82], darkTrim);
+        addBox(scene, root, `truckTailLight${side}`, { width: 0.34, height: 0.26, depth: 0.08 }, [side * 1.38, 0.86, -4.4], brakeLightMaterial);
+        addBox(scene, root, `truckReverseLight${side}`, { width: 0.22, height: 0.18, depth: 0.09 }, [side * 1.04, 0.86, -4.4], reverseLightMaterial);
+    }
+    addBox(scene, root, "truckLicensePlate", { width: 0.46, height: 0.24, depth: 0.04 }, [0, 0.84, -4.42], paint);
+    addBox(scene, root, "rearTaillightBar", { width: 3.1, height: 0.16, depth: 0.14 }, [0, 0.62, -4.34], chrome);
+
     const wheelSpecs = [
-        { position: [-2.05, -0.42, 3.75], steers: true },
-        { position: [2.05, -0.42, 3.75], steers: true },
-        { position: [-2.05, -0.42, -1.9], steers: false },
-        { position: [2.05, -0.42, -1.9], steers: false },
-        { position: [-2.05, -0.42, -3.05], steers: false },
-        { position: [2.05, -0.42, -3.05], steers: false },
+        { position: [-2.0, -0.2, 4.04], steers: true, radius: WHEEL_RADIUS, width: 0.52 },
+        { position: [2.0, -0.2, 4.04], steers: true, radius: WHEEL_RADIUS, width: 0.52 },
+        { position: [-1.96, -0.2, -1.78], steers: false, radius: WHEEL_RADIUS, width: 0.74, dual: true },
+        { position: [1.96, -0.2, -1.78], steers: false, radius: WHEEL_RADIUS, width: 0.74, dual: true },
+        { position: [-1.96, -0.2, -2.96], steers: false, radius: WHEEL_RADIUS, width: 0.74, dual: true },
+        { position: [1.96, -0.2, -2.96], steers: false, radius: WHEEL_RADIUS, width: 0.74, dual: true },
     ];
 
     const wheels = [];
 
     for (const spec of wheelSpecs) {
-        const wheel = createWheel(scene, root, tireMaterial, rimMaterial);
+        const wheel = createWheel(scene, root, tireMaterial, rimMaterial, spec);
         wheel.root.position.set(spec.position[0], spec.position[1], spec.position[2]);
         wheel.steers = spec.steers;
         wheels.push(wheel);
@@ -203,20 +402,63 @@ function createVehicleMesh(scene) {
 
     root.metadata = {
         wheels,
-        bodyParts,
+        bodyParts: [root],
         damageMarks,
-        paintMaterial: whitePaint,
+        paintMaterial: paint,
+        drumSpin,
+        brakeLightMaterial,
+        reverseLightMaterial,
     };
 
     return root;
 }
 
+function createLogoMaterial(scene, name, width, height, text, scale, flip = false) {
+    const texture = new BABYLON.DynamicTexture(`${name}Texture`, { width, height }, scene, true);
+    const context = texture.getContext();
+    context.clearRect(0, 0, width, height);
+    if (flip) {
+        context.translate(width, 0);
+        context.scale(-1, 1);
+    }
+    context.fillStyle = "#b31822";
+    context.beginPath();
+    context.moveTo(width * 0.04, height * 0.8);
+    context.lineTo(width * 0.13, height * 0.2);
+    context.lineTo(width * 0.17, height * 0.2);
+    context.lineTo(width * 0.08, height * 0.8);
+    context.closePath();
+    context.fill();
+    context.beginPath();
+    context.moveTo(width * 0.12, height * 0.8);
+    context.lineTo(width * 0.21, height * 0.2);
+    context.lineTo(width * 0.25, height * 0.2);
+    context.lineTo(width * 0.16, height * 0.8);
+    context.closePath();
+    context.fill();
+    context.fillStyle = "#171b24";
+    context.font = `900 ${Math.round(height * 0.5 * scale)}px Arial, sans-serif`;
+    context.textBaseline = "middle";
+    context.textAlign = "left";
+    context.fillText(text, width * 0.29, height * 0.53);
+    texture.hasAlpha = true;
+    texture.update();
+
+    const material = new BABYLON.StandardMaterial(name, scene);
+    material.diffuseTexture = texture;
+    material.useAlphaFromDiffuseTexture = true;
+    material.backFaceCulling = false;
+    material.specularColor = new BABYLON.Color3(0.04, 0.04, 0.04);
+    material.emissiveColor = new BABYLON.Color3(0.08, 0.08, 0.08);
+    return material;
+}
+
 function createDamageMarks(scene, root, material) {
     const marks = [
-        addBox(scene, root, "frontImpactScar", { width: 2.4, height: 0.52, depth: 0.035 }, [0, 0.72, 5.58], material),
-        addBox(scene, root, "leftDoorScrape", { width: 0.035, height: 0.7, depth: 1.55 }, [-1.72, 1.0, 2.42], material),
-        addBox(scene, root, "rightDoorScrape", { width: 0.035, height: 0.7, depth: 1.55 }, [1.72, 1.0, 2.42], material),
-        addBox(scene, root, "hoodDent", { width: 1.55, height: 0.04, depth: 0.82 }, [0.28, 1.1, 4.58], material),
+        addBox(scene, root, "frontImpactScar", { width: 2.4, height: 0.42, depth: 0.045 }, [0, 0.72, 5.55], material),
+        addBox(scene, root, "leftDoorScrape", { width: 0.045, height: 0.7, depth: 1.55 }, [-1.63, 1.2, 2.3], material),
+        addBox(scene, root, "rightDoorScrape", { width: 0.045, height: 0.7, depth: 1.55 }, [1.63, 1.2, 2.3], material),
+        addBox(scene, root, "hoodDent", { width: 1.55, height: 0.045, depth: 0.82 }, [0.28, 1.56, 4.28], material),
     ];
 
     for (const mark of marks) {
@@ -234,34 +476,32 @@ function addBox(scene, parent, name, size, position, material) {
     return mesh;
 }
 
-function createMixerBand(scene, parent, name, material, offset) {
-    const band = BABYLON.MeshBuilder.CreateCylinder(
-        name,
-        {
-            diameterTop: 2.72,
-            diameterBottom: 3.12,
-            height: 0.34,
-            tessellation: 28,
-        },
-        scene,
-    );
-    band.parent = parent;
-    band.position.set(0, 1.22, -1.1 + offset);
-    band.rotation.x = BABYLON.Tools.ToRadians(90);
-    band.material = material;
-    return band;
+function addCylinder(scene, parent, name, options, position, material) {
+    const mesh = BABYLON.MeshBuilder.CreateCylinder(name, { tessellation: 16, ...options }, scene);
+    mesh.parent = parent;
+    mesh.position.set(position[0], position[1], position[2]);
+    mesh.material = material;
+    return mesh;
 }
 
-function createWheel(scene, parent, tireMaterial, rimMaterial) {
+function addSphere(scene, parent, name, diameter, position, material) {
+    const mesh = BABYLON.MeshBuilder.CreateSphere(name, { diameter, segments: 10 }, scene);
+    mesh.parent = parent;
+    mesh.position.set(position[0], position[1], position[2]);
+    mesh.material = material;
+    return mesh;
+}
+
+function createWheel(scene, parent, tireMaterial, rimMaterial, spec) {
     const wheelRoot = new BABYLON.TransformNode("truckWheelRoot", scene);
     wheelRoot.parent = parent;
 
     const tire = BABYLON.MeshBuilder.CreateCylinder(
         "truckTire",
         {
-            diameter: 0.95,
-            height: 0.55,
-            tessellation: 18,
+            diameter: spec.radius * 2,
+            height: spec.width,
+            tessellation: 20,
         },
         scene,
     );
@@ -272,8 +512,8 @@ function createWheel(scene, parent, tireMaterial, rimMaterial) {
     const rim = BABYLON.MeshBuilder.CreateCylinder(
         "truckRim",
         {
-            diameter: 0.48,
-            height: 0.59,
+            diameter: spec.radius * 1.14,
+            height: spec.width + 0.05,
             tessellation: 16,
         },
         scene,
@@ -282,16 +522,49 @@ function createWheel(scene, parent, tireMaterial, rimMaterial) {
     rim.rotation.z = Math.PI / 2;
     rim.material = rimMaterial;
 
+    const hub = BABYLON.MeshBuilder.CreateCylinder(
+        "truckHub",
+        {
+            diameter: spec.radius * 0.42,
+            height: spec.width + 0.11,
+            tessellation: 12,
+        },
+        scene,
+    );
+    hub.parent = wheelRoot;
+    hub.rotation.z = Math.PI / 2;
+    hub.material = rimMaterial;
+
+    if (spec.dual) {
+        const innerTire = BABYLON.MeshBuilder.CreateCylinder(
+            "truckInnerTire",
+            {
+                diameter: spec.radius * 2,
+                height: spec.width * 0.42,
+                tessellation: 20,
+            },
+            scene,
+        );
+        innerTire.parent = wheelRoot;
+        innerTire.rotation.z = Math.PI / 2;
+        innerTire.position.x = -Math.sign(spec.position[0] || 1) * spec.width * 0.32;
+        innerTire.material = tireMaterial;
+    }
+
     return {
         root: wheelRoot,
         tire,
         rim,
+        hub,
         steers: false,
+        isRear: !spec.steers,
     };
 }
 
 function createInputState() {
     const pressed = new Set();
+    const mobileBrakeButton = document.querySelector("#mobile-handbrake");
+    let mobileHandbrake = false;
 
     function onKeyDown(event) {
         pressed.add(event.code);
@@ -301,8 +574,23 @@ function createInputState() {
         pressed.delete(event.code);
     }
 
+    function onMobileBrakeDown(event) {
+        event.preventDefault();
+        mobileHandbrake = true;
+        mobileBrakeButton?.classList.add("is-pressed");
+    }
+
+    function onMobileBrakeUp() {
+        mobileHandbrake = false;
+        mobileBrakeButton?.classList.remove("is-pressed");
+    }
+
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    mobileBrakeButton?.addEventListener("pointerdown", onMobileBrakeDown);
+    mobileBrakeButton?.addEventListener("pointerup", onMobileBrakeUp);
+    mobileBrakeButton?.addEventListener("pointercancel", onMobileBrakeUp);
+    mobileBrakeButton?.addEventListener("pointerleave", onMobileBrakeUp);
 
     return {
         get throttle() {
@@ -313,15 +601,29 @@ function createInputState() {
             const keyboardSteering = Number(pressed.has("KeyD")) - Number(pressed.has("KeyA"));
             return clamp(keyboardSteering + getMobileMoveInput().right + getGamepadMoveInput().right, -1, 1);
         },
+        get handbrake() {
+            return pressed.has("Space")
+                || pressed.has("KeyB")
+                || mobileHandbrake
+                || isGamepadButtonDown(GAMEPAD_BUTTONS.circle);
+        },
         dispose() {
             window.removeEventListener("keydown", onKeyDown);
             window.removeEventListener("keyup", onKeyUp);
+            mobileBrakeButton?.removeEventListener("pointerdown", onMobileBrakeDown);
+            mobileBrakeButton?.removeEventListener("pointerup", onMobileBrakeUp);
+            mobileBrakeButton?.removeEventListener("pointercancel", onMobileBrakeUp);
+            mobileBrakeButton?.removeEventListener("pointerleave", onMobileBrakeUp);
         },
     };
 }
 
-function updateVehicle({ mesh, collisionWorld, input, movement, deltaSeconds }) {
-    movement.damageCooldown = Math.max(0, movement.damageCooldown - deltaSeconds);
+function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSeconds }) {
+    const dt = Math.min(deltaSeconds, 0.05);
+    movement.damageCooldown = Math.max(0, movement.damageCooldown - dt);
+    const handbrake = Boolean(input.handbrake);
+    movement.handbrake = handbrake;
+    updateTruckLights(mesh, movement, input, handbrake);
 
     if (!movement.active) {
         updateWheelVisuals(mesh, movement);
@@ -331,47 +633,91 @@ function updateVehicle({ mesh, collisionWorld, input, movement, deltaSeconds }) 
 
     if (movement.destroyed) {
         movement.speed = 0;
+        movement.velocity.setAll(0);
+        updateWheelVisuals(mesh, movement);
         updateVehicleDamageEffects(mesh, movement);
         return;
     }
 
-    const acceleration = 15;
-    const brakeDrag = 18;
-    const rollingDrag = 1.7;
-    const maxForward = 24;
-    const maxReverse = -8;
-    const maxSteeringAngle = BABYLON.Tools.ToRadians(32);
-    const steeringReturnRate = BABYLON.Tools.ToRadians(95);
-    const steeringTurnRate = BABYLON.Tools.ToRadians(115);
-    const wheelBase = 6.9;
-    const wheelRadius = 0.48;
-
-    const targetSteeringAngle = input.steering * maxSteeringAngle;
-    const steeringRate = input.steering === 0 ? steeringReturnRate : steeringTurnRate;
-    movement.steeringAngle = approach(movement.steeringAngle, targetSteeringAngle, steeringRate * deltaSeconds);
-
-    movement.speed += input.throttle * acceleration * deltaSeconds;
-
-    if (input.throttle === 0) {
-        movement.speed = approach(movement.speed, 0, rollingDrag * deltaSeconds);
-    }
-
-    if (Math.sign(input.throttle) !== Math.sign(movement.speed) && input.throttle !== 0) {
-        movement.speed = approach(movement.speed, 0, brakeDrag * deltaSeconds);
-    }
-
-    movement.speed = clamp(movement.speed, maxReverse, maxForward);
-    const speedBeforeCollision = movement.speed;
-
-    if (Math.abs(movement.speed) > 0.02 && Math.abs(movement.steeringAngle) > 0.001) {
-        const yawRate = (movement.speed / wheelBase) * Math.tan(movement.steeringAngle);
-        mesh.rotation.y += yawRate * deltaSeconds;
-    }
-
+    const throttle = input.throttle;
+    const steerInput = input.steering;
     const forward = getForward(mesh);
+    const right = getRight(mesh);
+
+    let forwardSpeed = movement.velocity.x * forward.x + movement.velocity.z * forward.z;
+    let lateralSpeed = movement.velocity.x * right.x + movement.velocity.z * right.z;
+
+    const speedRatio = clamp(Math.abs(forwardSpeed) / MAX_FORWARD_SPEED, 0, 1);
+    const maxSteerAngle = BABYLON.Tools.ToRadians(lerp(37, 14, speedRatio));
+    const steeringTarget = steerInput * maxSteerAngle;
+    const steerRate = steerInput === 0
+        ? BABYLON.Tools.ToRadians(95)
+        : BABYLON.Tools.ToRadians(lerp(135, 62, speedRatio));
+    movement.steeringAngle = approach(movement.steeringAngle, steeringTarget, steerRate * dt);
+
+    const previousForwardSpeed = forwardSpeed;
+
+    // Throttle, braking and engine braking.
+    if (throttle > 0) {
+        if (forwardSpeed < -0.25) {
+            forwardSpeed = approach(forwardSpeed, 0, BRAKE_DECELERATION * dt);
+        } else {
+            const traction = 1 - 0.55 * clamp(forwardSpeed / MAX_FORWARD_SPEED, 0, 1);
+            forwardSpeed += ENGINE_ACCELERATION * throttle * traction * dt;
+        }
+    } else if (throttle < 0) {
+        if (forwardSpeed > 0.25) {
+            forwardSpeed = approach(forwardSpeed, 0, BRAKE_DECELERATION * -throttle * dt);
+        } else {
+            const reverseRatio = clamp(-forwardSpeed / MAX_REVERSE_SPEED, 0, 1);
+            forwardSpeed += ENGINE_ACCELERATION * 0.72 * throttle * (1 - 0.4 * reverseRatio) * dt;
+        }
+    }
+
+    if (throttle === 0) {
+        forwardSpeed = approach(forwardSpeed, 0, (2.2 + Math.abs(forwardSpeed) * 0.045) * dt);
+    } else {
+        forwardSpeed = approach(forwardSpeed, 0, 0.35 * dt);
+    }
+
+    if (handbrake) {
+        forwardSpeed = approach(forwardSpeed, 0, 18 * dt);
+    }
+
+    // Terrain slope pulls the truck downhill.
+    if (terrain) {
+        const gradientX = (terrain.getHeightAt(mesh.position.x + 1.2, mesh.position.z) - terrain.getHeightAt(mesh.position.x - 1.2, mesh.position.z)) / 2.4;
+        const gradientZ = (terrain.getHeightAt(mesh.position.x, mesh.position.z + 1.2) - terrain.getHeightAt(mesh.position.x, mesh.position.z - 1.2)) / 2.4;
+        forwardSpeed -= (gradientX * forward.x + gradientZ * forward.z) * GRAVITY_ACCEL * dt;
+        lateralSpeed -= (gradientX * right.x + gradientZ * right.z) * GRAVITY_ACCEL * 1.2 * dt;
+    }
+
+    forwardSpeed = clamp(forwardSpeed, -MAX_REVERSE_SPEED, MAX_FORWARD_SPEED);
+
+    // Lateral grip: high normally, loose under handbrake or on steep banks.
+    const slopeSteepness = terrain
+        ? Math.hypot(
+            terrain.getHeightAt(mesh.position.x + 1, mesh.position.z) - terrain.getHeightAt(mesh.position.x - 1, mesh.position.z),
+            terrain.getHeightAt(mesh.position.x, mesh.position.z + 1) - terrain.getHeightAt(mesh.position.x, mesh.position.z - 1),
+        ) / 2
+        : 0;
+    const offRoad = slopeSteepness > 0.18;
+    const grip = handbrake ? 1.35 : offRoad ? 3.8 : 8.5;
+    lateralSpeed *= Math.exp(-grip * dt);
+
+    if (Math.abs(forwardSpeed) > 0.04 && Math.abs(movement.steeringAngle) > 0.001) {
+        const yawRate = (forwardSpeed / WHEEL_BASE) * Math.tan(movement.steeringAngle) * (handbrake ? 1.45 : 1);
+        mesh.rotation.y += yawRate * dt;
+    }
+
+    movement.velocity.x = forward.x * forwardSpeed + right.x * lateralSpeed;
+    movement.velocity.z = forward.z * forwardSpeed + right.z * lateralSpeed;
+    movement.speed = forwardSpeed;
+
+    const speedBeforeCollision = forwardSpeed;
     const previousPosition = mesh.position.clone();
-    mesh.position.x = clamp(mesh.position.x + forward.x * movement.speed * deltaSeconds, -WORLD_LIMIT, WORLD_LIMIT);
-    mesh.position.z = clamp(mesh.position.z + forward.z * movement.speed * deltaSeconds, -WORLD_LIMIT, WORLD_LIMIT);
+    mesh.position.x = clamp(mesh.position.x + movement.velocity.x * dt, -WORLD_LIMIT, WORLD_LIMIT);
+    mesh.position.z = clamp(mesh.position.z + movement.velocity.z * dt, -WORLD_LIMIT, WORLD_LIMIT);
     const resolvedPosition = collisionWorld.resolveCircleMovement(mesh.position, previousPosition, VEHICLE_COLLISION_RADIUS);
     const collided = resolvedPosition.x !== mesh.position.x || resolvedPosition.z !== mesh.position.z;
     mesh.position.x = resolvedPosition.x;
@@ -379,12 +725,54 @@ function updateVehicle({ mesh, collisionWorld, input, movement, deltaSeconds }) 
 
     if (collided) {
         applySurfaceImpactDamage(mesh, movement, Math.abs(speedBeforeCollision));
+        movement.velocity.scaleInPlace(-0.18);
         movement.speed *= -0.18;
     }
 
-    movement.wheelSpin += (movement.speed / wheelRadius) * deltaSeconds;
+    const accelerationValue = dt > 0.0001 ? (forwardSpeed - previousForwardSpeed) / dt : 0;
+    const targetPitch = clamp(-accelerationValue * 0.0055, -0.055, 0.075);
+    const targetRoll = clamp(-movement.steeringAngle * Math.abs(forwardSpeed) * 0.016, -0.075, 0.075);
+    const leanBlend = 1 - Math.exp(-6 * dt);
+    movement.bodyPitch += (targetPitch - movement.bodyPitch) * leanBlend;
+    movement.bodyRoll += (targetRoll - movement.bodyRoll) * leanBlend;
+
+    movement.wheelSpin += (forwardSpeed / WHEEL_RADIUS) * dt;
+    if (!handbrake) {
+        movement.rearWheelSpin = movement.wheelSpin;
+    }
     updateWheelVisuals(mesh, movement);
     updateVehicleDamageEffects(mesh, movement);
+}
+
+function updateDrumSpin(mesh, movement, deltaSeconds) {
+    const drumSpin = mesh.metadata?.drumSpin;
+    if (!drumSpin) {
+        return;
+    }
+
+    const dt = Math.min(deltaSeconds, 0.05);
+    const speedRatio = clamp(Math.abs(movement.speed) / MAX_FORWARD_SPEED, 0, 1);
+    const rate = movement.active && !movement.destroyed ? 1.15 + speedRatio * 2.8 : 0.5;
+    movement.mixerSpin += rate * dt;
+    drumSpin.rotation.y = movement.mixerSpin;
+}
+
+function updateTruckLights(mesh, movement, input, handbrake) {
+    const brakeMaterial = mesh.metadata?.brakeLightMaterial;
+    const reverseMaterial = mesh.metadata?.reverseLightMaterial;
+    const braking = handbrake || (input.throttle < 0 && movement.speed > 0.3);
+    const reversing = input.throttle < 0 && movement.speed <= 0.3;
+
+    if (brakeMaterial) {
+        brakeMaterial.emissiveColor = braking
+            ? new BABYLON.Color3(0.95, 0.08, 0.05)
+            : new BABYLON.Color3(0.04, 0, 0);
+    }
+    if (reverseMaterial) {
+        reverseMaterial.emissiveColor = reversing
+            ? new BABYLON.Color3(0.85, 0.84, 0.78)
+            : new BABYLON.Color3(0.02, 0.02, 0.02);
+    }
 }
 
 function applySurfaceImpactDamage(mesh, movement, speed) {
@@ -414,9 +802,9 @@ function updateVehicleDamageVisuals(mesh, damage) {
     if (paintMaterial) {
         const grime = damage / DESTROYED_DAMAGE;
         paintMaterial.diffuseColor = new BABYLON.Color3(
-            0.86 - grime * 0.34,
-            0.84 - grime * 0.38,
-            0.76 - grime * 0.42,
+            0.87 - grime * 0.34,
+            0.86 - grime * 0.38,
+            0.82 - grime * 0.42,
         );
     }
 }
@@ -434,6 +822,7 @@ function updateVehicleDamageEffects(mesh, movement) {
 function destroyVehicle(mesh, movement) {
     movement.destroyed = true;
     movement.speed = 0;
+    movement.velocity.setAll(0);
     movement.steeringAngle = 0;
     updateVehicleDamageEffects(mesh, movement);
 
@@ -554,8 +943,12 @@ function updateWheelVisuals(mesh, movement) {
 
     for (const wheel of wheels) {
         wheel.root.rotation.y = wheel.steers ? movement.steeringAngle : 0;
-        wheel.tire.rotation.x = movement.wheelSpin;
-        wheel.rim.rotation.x = movement.wheelSpin;
+        const spin = wheel.isRear ? movement.rearWheelSpin : movement.wheelSpin;
+        wheel.tire.rotation.x = spin;
+        wheel.rim.rotation.x = spin;
+        if (wheel.hub) {
+            wheel.hub.rotation.x = spin;
+        }
     }
 }
 
@@ -563,11 +956,14 @@ function getForward(mesh) {
     return new BABYLON.Vector3(Math.sin(mesh.rotation.y), 0, Math.cos(mesh.rotation.y));
 }
 
-function updateVehicleTerrainPose(mesh, terrain) {
+function updateVehicleTerrainPose(mesh, terrain, movement) {
+    const bodyPitch = movement?.bodyPitch ?? 0;
+    const bodyRoll = movement?.bodyRoll ?? 0;
+
     if (!terrain) {
         mesh.position.y = 0.8;
-        mesh.rotation.x = 0;
-        mesh.rotation.z = 0;
+        mesh.rotation.x = bodyPitch;
+        mesh.rotation.z = bodyRoll;
         return;
     }
 
@@ -582,18 +978,18 @@ function updateVehicleTerrainPose(mesh, terrain) {
     const leftHeight = terrain.getHeightAt(mesh.position.x - right.x * halfWidth, mesh.position.z - right.z * halfWidth);
 
     mesh.position.y = center + 0.8;
-    mesh.rotation.x = -Math.atan2(front - back, halfLength * 2);
-    mesh.rotation.z = Math.atan2(leftHeight - rightHeight, halfWidth * 2);
+    mesh.rotation.x = -Math.atan2(front - back, halfLength * 2) + bodyPitch;
+    mesh.rotation.z = Math.atan2(leftHeight - rightHeight, halfWidth * 2) + bodyRoll;
 }
 
 function getRight(mesh) {
     return new BABYLON.Vector3(Math.cos(mesh.rotation.y), 0, -Math.sin(mesh.rotation.y));
 }
 
-function makeMaterial(scene, name, r, g, b) {
+function makeMaterial(scene, name, r, g, b, specular = 0.04) {
     const material = new BABYLON.StandardMaterial(name, scene);
     material.diffuseColor = new BABYLON.Color3(r, g, b);
-    material.specularColor = new BABYLON.Color3(0.04, 0.04, 0.04);
+    material.specularColor = new BABYLON.Color3(specular, specular, specular);
     return material;
 }
 
@@ -603,6 +999,10 @@ function approach(value, target, amount) {
     }
 
     return Math.max(value - amount, target);
+}
+
+function lerp(from, to, amount) {
+    return from + (to - from) * amount;
 }
 
 function seededRange(seed, min, max) {

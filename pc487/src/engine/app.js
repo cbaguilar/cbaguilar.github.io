@@ -1033,11 +1033,14 @@ function createRiverCorridor(scene) {
 }
 
 function createRiparianVegetation(scene, terrain) {
-    const trunkMaterial = makeMaterial(scene, "treeTrunk", 0.28, 0.17, 0.09);
-    const leafMaterial = makeMaterial(scene, "cottonwoodLeaves", 0.18, 0.42, 0.17);
-    const darkLeafMaterial = makeMaterial(scene, "willowLeaves", 0.12, 0.3, 0.12);
-    const scrubMaterial = makeMaterial(scene, "sageScrub", 0.38, 0.48, 0.31);
-    const reedMaterial = makeMaterial(scene, "riverReeds", 0.42, 0.5, 0.25);
+    const riparian = getRiparianMaterials(scene);
+    const trunkMaterial = riparian.cottonwoodBark;
+    const sycamoreTrunkMaterial = riparian.sycamoreBark;
+    const leafMaterial = riparian.cottonwoodLeaves;
+    const darkLeafMaterial = riparian.willowLeaves;
+    const sycamoreLeafMaterial = riparian.sycamoreLeaves;
+    const scrubMaterial = riparian.sageScrub;
+    const reedMaterial = riparian.riverReeds;
     const rockMaterial = makeMaterial(scene, "riverBoulder", 0.32, 0.3, 0.27);
     const mudMaterial = makeMaterial(scene, "sinkingMud", 0.18, 0.11, 0.06);
     const blockers = [];
@@ -1074,6 +1077,7 @@ function createRiparianVegetation(scene, terrain) {
             continue;
         }
 
+        const isSycamore = i % 3 === 0;
         blockers.push(createTree(scene, {
             name: `riparianTree${i}`,
             x,
@@ -1081,8 +1085,9 @@ function createRiparianVegetation(scene, terrain) {
             y: terrain?.getHeightAt(x, z) ?? 0,
             height: seededRange(i + 200, 4.2, 7.8),
             canopy: seededRange(i + 300, 2.2, 3.8),
-            trunkMaterial,
-            leafMaterial: i % 3 === 0 ? darkLeafMaterial : leafMaterial,
+            species: isSycamore ? "sycamore" : "cottonwood",
+            trunkMaterial: isSycamore ? sycamoreTrunkMaterial : trunkMaterial,
+            leafMaterial: isSycamore ? sycamoreLeafMaterial : leafMaterial,
         }));
     }
 
@@ -1244,21 +1249,52 @@ function createBrushWall(scene, wall, blockers, leafMaterial, scrubMaterial) {
 function createBrushClump(scene, spec) {
     const root = new BABYLON.TransformNode(spec.name, scene);
     root.position.set(spec.x, 0, spec.z);
+    const riparian = getRiparianMaterials(scene);
+    const leafMaterial = spec.leafMaterial ?? riparian.willowLeaves;
+    const scrubMaterial = spec.scrubMaterial ?? riparian.sageScrub;
+    const seed = hashStringSeed(spec.name);
+    const width = spec.width;
 
     for (let i = 0; i < 2; i += 1) {
-        const brush = BABYLON.MeshBuilder.CreateSphere(`${spec.name}Brush${i}`, {
-            diameter: spec.width * (i < 1 ? 1 : 0.74),
-            segments: 8,
+        const trunkHeight = i === 0 ? 2.35 : 3.15;
+        const trunkBottom = width * (i === 0 ? 0.12 : 0.095);
+        const trunk = BABYLON.MeshBuilder.CreateCylinder(`${spec.name}BrushTrunk${i}`, {
+            diameterTop: trunkBottom * 0.42,
+            diameterBottom: trunkBottom,
+            height: trunkHeight,
+            tessellation: 9,
         }, scene);
-        brush.parent = root;
-        brush.position.set(
-            Math.cos(i * 1.7) * spec.width * 0.18,
-            2 + (i % 3) * 0.95,
-            Math.sin(i * 1.7) * spec.width * 0.18,
+        trunk.parent = root;
+        trunk.position.set(
+            Math.cos(i * 1.7) * width * 0.1,
+            trunkHeight / 2,
+            Math.sin(i * 1.7) * width * 0.1,
         );
-        brush.scaling.y = 0.92;
-        brush.material = i === 0 ? spec.leafMaterial : spec.scrubMaterial;
-        brush.checkCollisions = true;
+        trunk.rotation.z = seededRange(seed + i * 31, -0.09, 0.09);
+        trunk.rotation.x = seededRange(seed + i * 47, -0.07, 0.07);
+        trunk.material = riparian.cottonwoodBark;
+        trunk.isPickable = false;
+    }
+
+    for (let i = 0; i < 2; i += 1) {
+        const center = {
+            x: Math.cos(i * 1.7) * width * 0.18,
+            y: 2.02 + (i % 3) * 0.95,
+            z: Math.sin(i * 1.7) * width * 0.18,
+        };
+        const clusterWidth = width * (i === 0 ? 1.0 : 0.76);
+        const clusterHeight = width * (i === 0 ? 0.94 : 0.7);
+        addCrossedFoliageCluster(
+            scene,
+            root,
+            `${spec.name}Brush${i}`,
+            center,
+            clusterWidth,
+            clusterHeight,
+            i === 0 ? 3 : 2,
+            i === 0 ? leafMaterial : scrubMaterial,
+            seed + i * 73,
+        );
     }
 
     root.size = {
@@ -1286,26 +1322,102 @@ function createMudBog(scene, spec, material) {
 function createTree(scene, spec) {
     const root = new BABYLON.TransformNode(spec.name, scene);
     root.position.set(spec.x, spec.y ?? 0, spec.z);
+    const species = spec.species === "sycamore" ? "sycamore" : "cottonwood";
+    const isSycamore = species === "sycamore";
+    const riparian = getRiparianMaterials(scene);
+    const trunkMaterial = spec.trunkMaterial ?? (isSycamore ? riparian.sycamoreBark : riparian.cottonwoodBark);
+    const leafMaterial = spec.leafMaterial ?? (isSycamore ? riparian.sycamoreLeaves : riparian.cottonwoodLeaves);
+    const seed = hashStringSeed(spec.name);
+    const trunkBottom = clamp(spec.height * 0.105, 0.55, 0.95);
+    const trunkTop = trunkBottom * (isSycamore ? 0.52 : 0.58);
 
     const trunk = BABYLON.MeshBuilder.CreateCylinder(`${spec.name}Trunk`, {
-        diameterTop: 0.38,
-        diameterBottom: 0.62,
+        diameterTop: trunkTop,
+        diameterBottom: trunkBottom,
         height: spec.height,
-        tessellation: 8,
+        tessellation: 12,
     }, scene);
     trunk.parent = root;
     trunk.position.y = spec.height / 2;
-    trunk.material = spec.trunkMaterial;
+    trunk.material = trunkMaterial;
+    trunk.isPickable = false;
 
-    for (let i = 0; i < 3; i += 1) {
-        const canopy = BABYLON.MeshBuilder.CreateSphere(`${spec.name}Canopy${i}`, {
-            diameter: spec.canopy * (i === 0 ? 1 : 0.82),
-            segments: 10,
+    const branchCount = isSycamore || seed % 2 === 0 ? 3 : 2;
+    for (let i = 0; i < branchCount; i += 1) {
+        const angle = (i / branchCount) * Math.PI * 2 + seededRange(seed + 41 + i * 13, -0.45, 0.45);
+        const startHeight = spec.height * seededRange(seed + 71 + i * 11, 0.56, 0.76);
+        const spread = seededRange(seed + 97 + i * 17, 0.4, 0.68) * (isSycamore ? 1.14 : 1);
+        const dirX = Math.cos(angle) * spread;
+        const dirZ = Math.sin(angle) * spread;
+        const dirLength = Math.hypot(dirX, 1, dirZ);
+        const dx = dirX / dirLength;
+        const dy = 1 / dirLength;
+        const dz = dirZ / dirLength;
+        const branchLength = spec.height * seededRange(seed + 127 + i * 19, 0.24, 0.36);
+        const branchBottom = trunkBottom * seededRange(seed + 151 + i * 23, 0.3, 0.4);
+        const startX = Math.cos(angle) * trunkBottom * 0.12;
+        const startZ = Math.sin(angle) * trunkBottom * 0.12;
+        const branch = BABYLON.MeshBuilder.CreateCylinder(`${spec.name}Branch${i}`, {
+            diameterTop: branchBottom * 0.34,
+            diameterBottom: branchBottom,
+            height: branchLength,
+            tessellation: 8,
         }, scene);
-        canopy.parent = root;
-        canopy.position.set((i - 1) * spec.canopy * 0.32, spec.height + i * 0.35, Math.sin(i * 2.1) * spec.canopy * 0.28);
-        canopy.scaling.y = 0.74;
-        canopy.material = spec.leafMaterial;
+        branch.parent = root;
+        branch.position.set(
+            startX + dx * branchLength * 0.5,
+            startHeight + dy * branchLength * 0.5,
+            startZ + dz * branchLength * 0.5,
+        );
+        const up = new BABYLON.Vector3(0, 1, 0);
+        const axis = BABYLON.Vector3.Cross(up, new BABYLON.Vector3(dx, dy, dz));
+        const rotationAngle = Math.acos(clamp(dy, -1, 1));
+        if (axis.lengthSquared() > 1e-7) {
+            branch.rotationQuaternion = BABYLON.Quaternion.RotationAxis(axis.normalize(), rotationAngle);
+        } else {
+            branch.rotationQuaternion = BABYLON.Quaternion.Identity();
+        }
+        branch.material = trunkMaterial;
+        branch.isPickable = false;
+    }
+
+    const canopy = spec.canopy;
+    const clusters = isSycamore ? [
+        { x: 0.03, y: 0.02, z: -0.02, scale: 1.08, planes: 3 },
+        { x: -0.45, y: -0.05, z: 0.18, scale: 0.96, planes: 3 },
+        { x: 0.42, y: 0.01, z: 0.14, scale: 0.98, planes: 2 },
+        { x: 0.12, y: 0.08, z: -0.4, scale: 0.9, planes: 3 },
+        { x: -0.2, y: -0.18, z: -0.32, scale: 0.86, planes: 2 },
+        { x: 0.04, y: -0.15, z: 0.4, scale: 0.88, planes: 2 },
+    ] : [
+        { x: 0.02, y: 0.26, z: 0.02, scale: 1.06, planes: 3 },
+        { x: -0.35, y: 0.05, z: 0.15, scale: 0.92, planes: 2 },
+        { x: 0.34, y: 0.08, z: -0.1, scale: 0.94, planes: 3 },
+        { x: 0.04, y: -0.02, z: 0.35, scale: 0.86, planes: 2 },
+        { x: -0.08, y: 0.0, z: -0.33, scale: 0.88, planes: 3 },
+    ];
+    const baseY = spec.height * (isSycamore ? 0.83 : 0.88);
+
+    for (let i = 0; i < clusters.length; i += 1) {
+        const cluster = clusters[i];
+        const center = {
+            x: cluster.x * canopy + seededRange(seed + i * 37, -0.05, 0.05) * canopy,
+            y: baseY + cluster.y * canopy + seededRange(seed + i * 53, -0.04, 0.04) * canopy,
+            z: cluster.z * canopy + seededRange(seed + i * 61, -0.05, 0.05) * canopy,
+        };
+        const widthScale = isSycamore ? 1.18 : 1.12;
+        const heightScale = isSycamore ? 0.94 : 1.02;
+        addCrossedFoliageCluster(
+            scene,
+            root,
+            `${spec.name}Canopy${i}`,
+            center,
+            canopy * cluster.scale * widthScale,
+            canopy * cluster.scale * heightScale,
+            cluster.planes,
+            leafMaterial,
+            seed + i * 101,
+        );
     }
 
     root.size = {
@@ -1317,14 +1429,36 @@ function createTree(scene, spec) {
 }
 
 function createShrub(scene, spec) {
-    const shrub = BABYLON.MeshBuilder.CreateSphere(spec.name, {
-        diameter: spec.scale,
-        segments: 7,
-    }, scene);
-    shrub.position.set(spec.x, (spec.y ?? 0) + spec.scale * 0.34, spec.z);
-    shrub.scaling.y = 0.55;
-    shrub.material = spec.material;
-    return shrub;
+    const root = new BABYLON.TransformNode(spec.name, scene);
+    root.position.set(spec.x, spec.y ?? 0, spec.z);
+    const material = spec.material;
+    const isReed = `${spec.name ?? ""}`.toLowerCase().includes("reed")
+        || `${material?.name ?? ""}`.toLowerCase().includes("reed");
+    const cardWidth = spec.scale * (isReed ? 1.05 : 1.2);
+    const cardHeight = spec.scale * (isReed ? 1.55 : 0.9);
+    const seed = hashStringSeed(spec.name ?? "shrub");
+    const baseRotation = seededRange(seed + 3, 0, Math.PI);
+    const planeCount = isReed ? 3 : 2;
+
+    for (let i = 0; i < planeCount; i += 1) {
+        const plane = BABYLON.MeshBuilder.CreatePlane(`${spec.name}Foliage${i}`, {
+            width: cardWidth,
+            height: cardHeight,
+        }, scene);
+        plane.parent = root;
+        plane.position.y = cardHeight / 2;
+        plane.rotation.y = baseRotation + (i / planeCount) * Math.PI + seededRange(seed + i * 13, -0.22, 0.22);
+        plane.rotation.z = seededRange(seed + i * 17, -0.08, 0.08);
+        plane.material = material;
+        plane.isPickable = false;
+    }
+
+    root.size = {
+        width: cardWidth,
+        depth: cardWidth,
+        height: cardHeight,
+    };
+    return root;
 }
 
 function createBoulder(scene, name, x, z, scale, material) {
@@ -1367,6 +1501,540 @@ function riverAngle(x) {
 function seededRange(seed, min, max) {
     const value = Math.sin(seed * 12.9898) * 43758.5453;
     return min + (value - Math.floor(value)) * (max - min);
+}
+
+function addCrossedFoliageCluster(scene, parent, namePrefix, center, width, height, planeCount, material, seed) {
+    for (let i = 0; i < planeCount; i += 1) {
+        const plane = BABYLON.MeshBuilder.CreatePlane(`${namePrefix}Plane${i}`, {
+            width,
+            height,
+        }, scene);
+        plane.parent = parent;
+        plane.position.set(center.x, center.y, center.z);
+        plane.rotation.y = (i / planeCount) * Math.PI + seededRange(seed + i * 17, -0.3, 0.3);
+        plane.rotation.x = seededRange(seed + i * 29, -0.14, 0.14);
+        plane.rotation.z = seededRange(seed + i * 43, -0.17, 0.17);
+        plane.material = material;
+        plane.isPickable = false;
+    }
+}
+
+const riparianMaterialCache = new WeakMap();
+
+function getRiparianMaterials(scene) {
+    const cached = riparianMaterialCache.get(scene);
+    if (cached) {
+        return cached;
+    }
+
+    const cottonwoodBarkTexture = createRiparianBarkTexture(scene, "cottonwoodBarkTexture", paintCottonwoodBark);
+    const sycamoreBarkTexture = createRiparianBarkTexture(scene, "sycamoreBarkTexture", paintSycamoreBark);
+    const cottonwoodLeafTexture = createRiparianLeafTexture(scene, "cottonwoodLeafClusterTexture", {
+        seed: 711,
+        twigCount: 5,
+        leafCount: 112,
+        leafLength: [13, 25],
+        leafWidth: [5.5, 10],
+        centerY: 0.47,
+        radiusX: 0.46,
+        radiusY: 0.45,
+        palette: {
+            dark: ["#4d7e2b", "#578b2f", "#447024"],
+            mid: ["#78ad38", "#85ba42", "#6b9f32", "#90c34c"],
+            light: ["#a6ce56", "#b6da68", "#99c44c"],
+            vein: "rgba(45, 82, 26, 0.62)",
+            highlight: "rgba(230, 247, 174, 0.48)",
+        },
+    });
+    const willowLeafTexture = createRiparianLeafTexture(scene, "willowLeafClusterTexture", {
+        seed: 977,
+        twigCount: 5,
+        leafCount: 100,
+        leafLength: [12, 22],
+        leafWidth: [4, 7.5],
+        centerY: 0.47,
+        radiusX: 0.46,
+        radiusY: 0.45,
+        palette: {
+            dark: ["#254626", "#2c522b", "#203d21"],
+            mid: ["#36612f", "#406d35", "#47773a", "#31592c"],
+            light: ["#568044", "#608a4b", "#4f7a3f"],
+            vein: "rgba(22, 45, 21, 0.62)",
+            highlight: "rgba(174, 206, 135, 0.42)",
+        },
+    });
+    const sycamoreLeafTexture = createRiparianLeafTexture(scene, "sycamoreLeafClusterTexture", {
+        seed: 1213,
+        twigCount: 5,
+        leafCount: 108,
+        leafLength: [15, 28],
+        leafWidth: [7.5, 13],
+        centerY: 0.47,
+        radiusX: 0.47,
+        radiusY: 0.44,
+        palette: {
+            dark: ["#34602c", "#3c6b31", "#2f5727"],
+            mid: ["#4e8237", "#5a8d3d", "#638f40", "#497a32"],
+            light: ["#749f4b", "#80a954", "#6c9645"],
+            vein: "rgba(35, 62, 25, 0.64)",
+            highlight: "rgba(190, 218, 145, 0.4)",
+        },
+    });
+    const scrubTexture = createRiparianLeafTexture(scene, "sageScrubLeafTexture", {
+        seed: 1439,
+        twigCount: 6,
+        leafCount: 105,
+        leafLength: [7.5, 13.5],
+        leafWidth: [3.2, 6],
+        centerY: 0.47,
+        radiusX: 0.46,
+        radiusY: 0.44,
+        palette: {
+            dark: ["#56694b", "#617557", "#4b5c42"],
+            mid: ["#738868", "#81967a", "#697d5f", "#8ca184"],
+            light: ["#9aae91", "#a6b89e", "#90a688"],
+            vein: "rgba(52, 66, 46, 0.52)",
+            highlight: "rgba(214, 224, 202, 0.35)",
+        },
+    });
+    const reedTexture = createRiparianReedTexture(scene, "riverReedTexture");
+
+    const materials = {
+        cottonwoodBark: createRiparianBarkMaterial(scene, "treeTrunk", cottonwoodBarkTexture),
+        sycamoreBark: createRiparianBarkMaterial(scene, "sycamoreTrunk", sycamoreBarkTexture),
+        cottonwoodLeaves: createRiparianFoliageMaterial(scene, "cottonwoodLeaves", cottonwoodLeafTexture),
+        willowLeaves: createRiparianFoliageMaterial(scene, "willowLeaves", willowLeafTexture),
+        sycamoreLeaves: createRiparianFoliageMaterial(scene, "sycamoreLeaves", sycamoreLeafTexture),
+        sageScrub: createRiparianFoliageMaterial(scene, "sageScrub", scrubTexture),
+        riverReeds: createRiparianFoliageMaterial(scene, "riverReeds", reedTexture),
+    };
+    riparianMaterialCache.set(scene, materials);
+    return materials;
+}
+
+function createRiparianBarkTexture(scene, name, painter) {
+    const size = 256;
+    const texture = new BABYLON.DynamicTexture(name, { width: size, height: size }, scene, true);
+    const context = texture.getContext();
+    context.clearRect(0, 0, size, size);
+    painter(context, size);
+    texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
+    texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+    texture.uScale = 2;
+    texture.vScale = 1.35;
+    texture.update();
+    return texture;
+}
+
+function createRiparianLeafTexture(scene, name, options) {
+    const size = 256;
+    const texture = new BABYLON.DynamicTexture(name, { width: size, height: size }, scene, true);
+    const context = texture.getContext();
+    context.clearRect(0, 0, size, size);
+    paintRiparianLeafCluster(context, size, options);
+    texture.hasAlpha = true;
+    texture.update();
+    return texture;
+}
+
+function createRiparianReedTexture(scene, name) {
+    const size = 256;
+    const texture = new BABYLON.DynamicTexture(name, { width: size, height: size }, scene, true);
+    const context = texture.getContext();
+    context.clearRect(0, 0, size, size);
+    paintRiparianReeds(context, size);
+    texture.hasAlpha = true;
+    texture.update();
+    return texture;
+}
+
+function createRiparianBarkMaterial(scene, name, texture) {
+    const material = new BABYLON.StandardMaterial(name, scene);
+    material.diffuseTexture = texture;
+    material.diffuseColor = new BABYLON.Color3(1, 1, 1);
+    material.specularColor = new BABYLON.Color3(0.025, 0.025, 0.025);
+    return material;
+}
+
+function createRiparianFoliageMaterial(scene, name, texture) {
+    const material = new BABYLON.StandardMaterial(name, scene);
+    material.diffuseTexture = texture;
+    texture.hasAlpha = true;
+    material.diffuseColor = new BABYLON.Color3(1, 1, 1);
+    material.specularColor = new BABYLON.Color3(0.02, 0.025, 0.015);
+    material.emissiveColor = new BABYLON.Color3(0.015, 0.022, 0.01);
+    material.useAlphaFromDiffuseTexture = true;
+    material.backFaceCulling = false;
+    material.twoSidedLighting = true;
+    if (BABYLON.Material && BABYLON.Material.MATERIAL_ALPHATEST !== undefined) {
+        material.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST;
+        material.alphaCutOff = 0.3;
+    }
+    return material;
+}
+
+function createSeededRandom(seed) {
+    let state = (seed >>> 0) || 1;
+    return function nextRandom() {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+    };
+}
+
+function hashStringSeed(text) {
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i += 1) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+}
+
+function paintCottonwoodBark(context, size) {
+    const rand = createSeededRandom(4101);
+    const base = context.createLinearGradient(0, 0, size, 0);
+    base.addColorStop(0, "#6f6455");
+    base.addColorStop(0.35, "#837766");
+    base.addColorStop(0.68, "#675c4e");
+    base.addColorStop(1, "#7a6e5d");
+    context.fillStyle = base;
+    context.fillRect(0, 0, size, size);
+
+    for (let i = 0; i < 30; i += 1) {
+        const x = rand() * size;
+        const width = 4 + rand() * 15;
+        context.fillStyle = rand() > 0.5 ? "rgba(55, 45, 35, 0.18)" : "rgba(150, 137, 117, 0.16)";
+        context.fillRect(x, 0, width, size);
+    }
+
+    for (let i = 0; i < 46; i += 1) {
+        const startX = rand() * size;
+        const width = 1.1 + rand() * 3.2;
+        const wobble = 4 + rand() * 8;
+        const phase = rand() * Math.PI * 2;
+        const isLight = rand() > 0.7;
+        context.strokeStyle = isLight ? "rgba(174, 159, 134, 0.4)" : "rgba(41, 33, 25, 0.62)";
+        context.lineWidth = width;
+        context.beginPath();
+        for (let y = -10; y <= size + 10; y += 12) {
+            const x = startX + Math.sin(y * 0.043 + phase) * wobble + (rand() - 0.5) * 2;
+            if (y === -10) {
+                context.moveTo(x, y);
+            } else {
+                context.lineTo(x, y);
+            }
+        }
+        context.stroke();
+    }
+
+    for (let i = 0; i < 48; i += 1) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const length = 5 + rand() * 17;
+        context.strokeStyle = "rgba(34, 27, 20, 0.5)";
+        context.lineWidth = 0.8 + rand() * 1.4;
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(x + length, y + (rand() - 0.5) * 4);
+        context.stroke();
+    }
+
+    for (let i = 0; i < 280; i += 1) {
+        context.fillStyle = rand() > 0.5 ? "rgba(30, 24, 18, 0.18)" : "rgba(184, 170, 146, 0.14)";
+        context.fillRect(rand() * size, rand() * size, 1 + rand() * 2, 2 + rand() * 8);
+    }
+
+    for (let i = 0; i < 4; i += 1) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const radius = 4 + rand() * 6;
+        context.strokeStyle = "rgba(35, 27, 20, 0.55)";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.ellipse(x, y, radius, radius * 1.35, 0, 0, Math.PI * 2);
+        context.stroke();
+        context.fillStyle = "rgba(42, 32, 24, 0.4)";
+        context.beginPath();
+        context.ellipse(x, y, radius * 0.45, radius * 0.62, 0, 0, Math.PI * 2);
+        context.fill();
+    }
+}
+
+function paintSycamoreBark(context, size) {
+    const rand = createSeededRandom(2718);
+    const base = context.createLinearGradient(0, 0, size, size);
+    base.addColorStop(0, "#ded5bb");
+    base.addColorStop(0.5, "#cfc2a3");
+    base.addColorStop(1, "#e3dac2");
+    context.fillStyle = base;
+    context.fillRect(0, 0, size, size);
+
+    const patchColors = [
+        "#b6a685", "#a89b7c", "#d1c5a5", "#e8dfc8", "#92856b",
+        "#c4b590", "#9e987d", "#f0e7cf", "#8c7e66", "#b9ad91",
+    ];
+    for (let i = 0; i < 52; i += 1) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const rx = 9 + rand() * 28;
+        const ry = 12 + rand() * 38;
+        const points = 7 + Math.floor(rand() * 4);
+        context.save();
+        context.translate(x, y);
+        context.rotate((rand() - 0.5) * 0.85);
+        context.beginPath();
+        for (let p = 0; p < points; p += 1) {
+            const angle = (p / points) * Math.PI * 2;
+            const wobble = 0.7 + rand() * 0.48;
+            const px = Math.cos(angle) * rx * wobble;
+            const py = Math.sin(angle) * ry * wobble;
+            if (p === 0) {
+                context.moveTo(px, py);
+            } else {
+                context.lineTo(px, py);
+            }
+        }
+        context.closePath();
+        context.fillStyle = patchColors[Math.floor(rand() * patchColors.length)];
+        context.globalAlpha = 0.72 + rand() * 0.24;
+        context.fill();
+        context.globalAlpha = 0.4;
+        context.strokeStyle = "rgba(88, 75, 56, 0.56)";
+        context.lineWidth = 1 + rand() * 1.7;
+        context.stroke();
+        context.beginPath();
+        context.arc(
+            -rx * 0.12,
+            -ry * 0.16,
+            Math.min(rx, ry) * 0.45,
+            Math.PI * 0.9,
+            Math.PI * 1.75,
+        );
+        context.strokeStyle = "rgba(248, 243, 225, 0.6)";
+        context.lineWidth = 1.1;
+        context.stroke();
+        context.restore();
+    }
+
+    for (let i = 0; i < 34; i += 1) {
+        const startX = rand() * size;
+        const phase = rand() * Math.PI * 2;
+        context.strokeStyle = rand() > 0.35 ? "rgba(97, 84, 62, 0.4)" : "rgba(245, 239, 220, 0.42)";
+        context.lineWidth = 0.8 + rand() * 1.6;
+        context.beginPath();
+        for (let y = rand() * size * 0.3; y < size; y += 18) {
+            const x = startX + Math.sin(y * 0.068 + phase) * 4.5 + (rand() - 0.5) * 2;
+            if (y < 1) {
+                context.moveTo(x, y);
+            } else {
+                context.lineTo(x, y);
+            }
+            if (y > size - 30 - rand() * 40) {
+                break;
+            }
+        }
+        context.stroke();
+    }
+
+    for (let i = 0; i < 220; i += 1) {
+        context.fillStyle = rand() > 0.5 ? "rgba(105, 92, 68, 0.13)" : "rgba(255, 250, 233, 0.18)";
+        context.fillRect(rand() * size, rand() * size, 1 + rand() * 2, 2 + rand() * 7);
+    }
+}
+
+function paintRiparianLeafCluster(context, size, options) {
+    const rand = createSeededRandom(options.seed);
+    const palette = options.palette;
+    const centerX = size * 0.5;
+    const centerY = size * options.centerY;
+    const radiusX = size * options.radiusX;
+    const radiusY = size * options.radiusY;
+    context.lineCap = "round";
+
+    for (let t = 0; t < options.twigCount; t += 1) {
+        const spread = ((t / Math.max(1, options.twigCount - 1)) - 0.5) * Math.PI * 1.25;
+        const startX = centerX + (rand() - 0.5) * size * 0.18;
+        const startY = size * 0.98;
+        const endX = centerX + Math.sin(spread) * radiusX * 0.86 + (rand() - 0.5) * 14;
+        const endY = centerY - Math.cos(spread) * radiusY * 0.72 + (rand() - 0.5) * 14;
+        context.strokeStyle = t % 2 === 0 ? "#4a3422" : "#5a422b";
+        context.lineWidth = 2.2 + rand() * 1.7;
+        context.beginPath();
+        context.moveTo(startX, startY);
+        context.quadraticCurveTo(
+            startX + (endX - startX) * 0.35 + (rand() - 0.5) * 22,
+            startY - size * 0.3,
+            endX,
+            endY,
+        );
+        context.stroke();
+
+        context.strokeStyle = "#533b26";
+        context.lineWidth = 1.2 + rand();
+        context.beginPath();
+        context.moveTo((startX + endX) * 0.5, (startY + endY) * 0.52);
+        context.lineTo(
+            endX + (rand() - 0.5) * radiusX * 0.55,
+            endY + (rand() - 0.5) * radiusY * 0.45,
+        );
+        context.stroke();
+    }
+
+    const drawPass = (count, lengthMin, lengthMax, widthMin, widthMax, colors, sizeScale) => {
+        for (let i = 0; i < count; i += 1) {
+            const angle = rand() * Math.PI * 2;
+            const radius = Math.sqrt(rand()) * 0.96;
+            const x = centerX + Math.cos(angle) * radius * radiusX;
+            const y = centerY + Math.sin(angle) * radius * radiusY;
+            const length = (lengthMin + rand() * (lengthMax - lengthMin)) * sizeScale;
+            const width = (widthMin + rand() * (widthMax - widthMin)) * sizeScale;
+            const rotation = rand() * Math.PI * 2;
+            const fill = colors[Math.floor(rand() * colors.length)];
+            drawRiparianLeaf(context, x, y, length, width, rotation, fill, palette.vein, palette.highlight);
+        }
+    };
+
+    drawPass(
+        Math.floor(options.leafCount * 0.34),
+        options.leafLength[0],
+        options.leafLength[1],
+        options.leafWidth[0],
+        options.leafWidth[1],
+        palette.dark,
+        1.08,
+    );
+    drawPass(
+        Math.floor(options.leafCount * 0.4),
+        options.leafLength[0],
+        options.leafLength[1],
+        options.leafWidth[0],
+        options.leafWidth[1],
+        palette.mid,
+        1,
+    );
+    drawPass(
+        Math.floor(options.leafCount * 0.26),
+        options.leafLength[0] * 0.9,
+        options.leafLength[1] * 0.9,
+        options.leafWidth[0] * 0.9,
+        options.leafWidth[1] * 0.9,
+        palette.light,
+        0.92,
+    );
+}
+
+function drawRiparianLeaf(context, x, y, length, width, rotation, fill, vein, highlight) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(rotation);
+    context.beginPath();
+    context.moveTo(0, -length * 0.52);
+    context.bezierCurveTo(width, -length * 0.26, width * 0.86, length * 0.28, 0, length * 0.52);
+    context.bezierCurveTo(-width * 0.86, length * 0.28, -width, -length * 0.26, 0, -length * 0.52);
+    context.closePath();
+    context.fillStyle = fill;
+    context.fill();
+    context.strokeStyle = "rgba(22, 38, 16, 0.38)";
+    context.lineWidth = 0.9;
+    context.stroke();
+
+    context.strokeStyle = vein;
+    context.lineWidth = 0.75;
+    context.beginPath();
+    context.moveTo(0, -length * 0.38);
+    context.lineTo(0, length * 0.43);
+    context.stroke();
+
+    context.globalAlpha = 0.55;
+    context.lineWidth = 0.55;
+    context.beginPath();
+    context.moveTo(0, -length * 0.16);
+    context.lineTo(width * 0.5, -length * 0.03);
+    context.moveTo(0, length * 0.04);
+    context.lineTo(width * 0.46, length * 0.17);
+    context.moveTo(0, -length * 0.12);
+    context.lineTo(-width * 0.48, 0);
+    context.moveTo(0, length * 0.08);
+    context.lineTo(-width * 0.44, length * 0.2);
+    context.stroke();
+
+    context.globalAlpha = 0.45;
+    context.strokeStyle = highlight;
+    context.lineWidth = 0.9;
+    context.beginPath();
+    context.moveTo(-width * 0.24, -length * 0.25);
+    context.quadraticCurveTo(-width * 0.46, 0, -width * 0.2, length * 0.28);
+    context.stroke();
+    context.restore();
+}
+
+function paintRiparianReeds(context, size) {
+    const rand = createSeededRandom(3331);
+    const bottomY = size * 0.98;
+    const bladeColors = [
+        "#4c6f2d", "#5b7e35", "#6c8e3d", "#7b9d47",
+        "#436428", "#88a955", "#577b31", "#72983f",
+    ];
+    const drawPass = (count, heightMin, heightMax, widthMin, widthMax, alpha) => {
+        for (let i = 0; i < count; i += 1) {
+            const x = size * (0.12 + rand() * 0.76);
+            const height = size * (heightMin + rand() * (heightMax - heightMin));
+            const lean = (x - size * 0.5) * 0.28 + (rand() - 0.5) * 34;
+            const width = widthMin + rand() * (widthMax - widthMin);
+            const topY = bottomY - height;
+            context.globalAlpha = alpha;
+            context.beginPath();
+            context.moveTo(x - width * 0.5, bottomY);
+            context.quadraticCurveTo(
+                x + lean * 0.32 - width * 0.36,
+                bottomY - height * 0.55,
+                x + lean,
+                topY,
+            );
+            context.quadraticCurveTo(
+                x + lean * 0.32 + width * 0.44,
+                bottomY - height * 0.55,
+                x + width * 0.5,
+                bottomY,
+            );
+            context.closePath();
+            context.fillStyle = bladeColors[Math.floor(rand() * bladeColors.length)];
+            context.fill();
+            context.strokeStyle = "rgba(37, 58, 24, 0.42)";
+            context.lineWidth = 0.7;
+            context.stroke();
+            context.globalAlpha = alpha * 0.55;
+            context.strokeStyle = "rgba(183, 208, 122, 0.45)";
+            context.lineWidth = 0.7;
+            context.beginPath();
+            context.moveTo(x, bottomY - 2);
+            context.quadraticCurveTo(x + lean * 0.35, bottomY - height * 0.55, x + lean * 0.9, topY + height * 0.08);
+            context.stroke();
+            context.globalAlpha = 1;
+        }
+    };
+
+    drawPass(30, 0.42, 0.68, 4, 8, 0.88);
+    drawPass(28, 0.46, 0.8, 3, 6.5, 0.96);
+    drawPass(20, 0.32, 0.62, 2.5, 5.5, 0.98);
+
+    for (let i = 0; i < 4; i += 1) {
+        const x = size * (0.2 + rand() * 0.6);
+        const top = size * (0.16 + rand() * 0.14);
+        context.strokeStyle = "#5d6c35";
+        context.lineWidth = 2.2;
+        context.beginPath();
+        context.moveTo(x, bottomY);
+        context.lineTo(x + (rand() - 0.5) * 6, top + 20);
+        context.stroke();
+        context.fillStyle = i % 2 === 0 ? "#65452b" : "#775237";
+        context.beginPath();
+        context.ellipse(x + (rand() - 0.5) * 4, top + 10, 4.5, 14, (rand() - 0.5) * 0.15, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = "rgba(50, 32, 19, 0.45)";
+        context.lineWidth = 1;
+        context.stroke();
+    }
 }
 
 function makeMaterial(scene, name, r, g, b) {

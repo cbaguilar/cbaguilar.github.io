@@ -91,6 +91,11 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
         return;
     }
 
+    // Space is the truck handbrake while driving.
+    if (vehicleController?.active && shootRequest.source === "keyboard") {
+        return;
+    }
+
     if (playerController.active && !playerController.controlsEnabled) {
         return;
     }
@@ -556,10 +561,10 @@ function createInputState(canvas) {
         const reticleRect = document.querySelector("#aim-reticle")?.getBoundingClientRect();
         const canvasRect = canvas?.getBoundingClientRect();
         shootRequest = reticleRect
-            ? { pointer: { x: reticleRect.left + reticleRect.width / 2, y: reticleRect.top + reticleRect.height / 2 } }
+            ? { source: "mobile", pointer: { x: reticleRect.left + reticleRect.width / 2, y: reticleRect.top + reticleRect.height / 2 } }
             : canvasRect
-                ? { pointer: { x: canvasRect.left + canvasRect.width / 2, y: canvasRect.top + canvasRect.height / 2 } }
-            : {};
+                ? { source: "mobile", pointer: { x: canvasRect.left + canvasRect.width / 2, y: canvasRect.top + canvasRect.height / 2 } }
+            : { source: "mobile" };
     }
 
     function requestShoot(event) {
@@ -578,12 +583,13 @@ function createInputState(canvas) {
         event.preventDefault();
         shootRequest = event.type === "pointerdown"
             ? {
+                source: "pointer",
                 pointer: {
                     x: event.clientX,
                     y: event.clientY,
                 },
             }
-            : {};
+            : { source: "keyboard" };
     }
 
     window.addEventListener("keydown", requestShoot);
@@ -609,7 +615,7 @@ function createInputState(canvas) {
         consumeShoot() {
             const gamepadFire = isGamepadButtonDown(GAMEPAD_BUTTONS.r2)
                 || isGamepadButtonDown(GAMEPAD_BUTTONS.r1);
-            const request = shootRequest ?? (gamepadFire ? {} : null);
+            const request = shootRequest ?? (gamepadFire ? { source: "gamepad" } : null);
             shootRequest = null;
             return request;
         },

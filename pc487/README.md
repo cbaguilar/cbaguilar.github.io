@@ -39,6 +39,7 @@ If that file is missing, it falls back to a simple block humanoid. See `docs/mod
 - Left click or `Space`: shoot the equipped pistol.
 - Desktop: hold the right mouse button to aim over the shoulder (drag while aiming to sweep); left click fires where the reticle points. While aiming the character strafes and locks onto a target under the reticle (reticle turns red).
 - Touch: use the left joystick to move, drag the right side to orbit, and use the reticle with Fire and Jump. Tap Aim to lock the camera over the shoulder and auto-lock targets until tapped again.
+- `E` near the truck (or the mobile Enter button): drive. `W/S` throttle, brake and reverse, `A/D` steer, and hold `Space` (or `B` / the mobile Brake button) for the handbrake. Steering is speed-sensitive, the truck body leans under braking/cornering, slopes pull it downhill, and the mixer drum spins faster as you drive. Left click or R2 still fires the equipped weapon from the cab.
 - `E` near the airbase jet (or the mobile Enter button): fly it. `W/S` or the triggers control throttle, the left stick is a flight stick (pitch and roll), and the right stick is rudder. On touch, the joystick handles throttle and roll, and Climb/Dive handle pitch.
 
 ### PS4 / Standard Gamepad
@@ -49,6 +50,7 @@ Plug in or pair a DualShock 4 (or any gamepad with the standard mapping) and pre
 - Right stick: orbit the camera on foot and in the truck; rudder in the jet.
 - Cross: jump (or advance dialogue).
 - Hold L2: aim over the shoulder with target lock. R2 or R1: fire the equipped weapon; R2/L2 also throttle the jet.
+- Circle: handbrake while driving.
 - Square: pick up items / gather rocks.
 - L1: cycle weapons.
 - Triangle: enter or exit a vehicle, mount, or the jet.

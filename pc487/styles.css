@@ -290,6 +290,34 @@ h1 {
     color: var(--accent);
 }
 
+#mobile-handbrake {
+    position: absolute;
+    right: 112px;
+    bottom: max(128px, calc(env(safe-area-inset-bottom) + 104px));
+    display: none;
+    width: 68px;
+    height: 68px;
+    border: 1px solid rgb(245 240 232 / 30%);
+    border-radius: 50%;
+    background: rgb(142 42 34 / 88%);
+    color: white;
+    font-size: 0.82rem;
+    font-weight: 900;
+    z-index: 3;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+#mobile-handbrake.is-pressed {
+    border-color: var(--accent);
+    background: rgb(76 18 14 / 94%);
+    color: var(--accent);
+}
+
+#game-shell.is-driving:not(.is-aircraft) #mobile-handbrake {
+    display: block;
+}
+
 #mobile-jump {
     position: absolute;
     right: 112px;
