@@ -6,6 +6,51 @@ const debugTeleport = document.getElementById("debug-teleport");
 const debugNoclip = document.getElementById("debug-noclip");
 const mobileTeleport = document.getElementById("mobile-teleport");
 
+
+const isTouchDevice = window.matchMedia?.("(hover: none), (pointer: coarse)").matches
+    || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+function requestGameFullscreen() {
+    if (!isTouchDevice || document.fullscreenElement || !document.documentElement.requestFullscreen) {
+        return Promise.resolve(false);
+    }
+
+    const target = document.documentElement;
+    try {
+        const request = target.requestFullscreen({ navigationUI: "hide" });
+        if (request?.catch) {
+            return request
+                .then(() => true)
+                .catch(() => target.requestFullscreen().then(() => true).catch(() => false));
+        }
+    } catch {
+        try {
+            target.requestFullscreen?.().catch?.(() => {});
+        } catch {}
+    }
+
+    return Promise.resolve(false);
+}
+
+if (isTouchDevice) {
+    // Browsers usually require a user gesture; try immediately, then on the first touch.
+    requestGameFullscreen();
+    const enterOnGesture = () => {
+        requestGameFullscreen().then((entered) => {
+            if (entered) {
+                window.removeEventListener("pointerdown", enterOnGesture, true);
+                window.removeEventListener("touchend", enterOnGesture, true);
+            }
+        });
+    };
+    window.addEventListener("pointerdown", enterOnGesture, { capture: true, passive: true });
+    window.addEventListener("touchend", enterOnGesture, { capture: true, passive: true });
+}
+
+window.visualViewport?.addEventListener("resize", () => {
+    window.dispatchEvent(new Event("resize"));
+});
+
 const app = createPc487App({ canvas });
 app.start();
 
