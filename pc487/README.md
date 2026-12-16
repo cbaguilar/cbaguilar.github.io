@@ -36,6 +36,7 @@ If that file is missing, it falls back to a simple block humanoid. See `docs/mod
 - `J` or the mobile Jump button: jump on foot.
 - `E`: enter or exit the nearby vehicle.
 - `F`: pick up a nearby item.
+- Mafia camp east of the starting wash: two blacked-out pickups, armed guards and the boss (sombrero + gold chain). Pick up the **Cuerno de Chivo** (AK-47) on the ground by the camp; it hits harder and has longer range than the pistol.
 - Left click or `Space`: shoot the equipped pistol.
 - Desktop: hold the right mouse button to aim over the shoulder (drag while aiming to sweep); left click fires where the reticle points. While aiming the character strafes and locks onto a target under the reticle (reticle turns red).
 - Touch: use the left joystick to move, drag the right side to orbit, and use the reticle with Fire and Jump. Tap Aim to lock the camera over the shoulder and auto-lock targets until tapped again.

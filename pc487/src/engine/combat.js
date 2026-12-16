@@ -135,7 +135,7 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
 
     shooter.animate();
 
-    if (weapon.id === "pistol") {
+    if (weapon.id === "pistol" || weapon.id === "ak") {
         audioSystem.playGunshot();
     } else if (weapon.id === "rock") {
         audioSystem.playStickSwing();
@@ -158,7 +158,7 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
             minDot: weapon.minDot,
         });
 
-    if (weapon.id === "pistol") {
+    if (weapon.id === "pistol" || weapon.id === "ak") {
         const tracerEnd = hit
             ? hit.npc.proxy.position.add(new BABYLON.Vector3(0, 0.9, 0))
             : shot.origin.add(shot.direction.scale(weapon.range));
@@ -191,6 +191,18 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
 
 function getActiveWeapon(itemSystem) {
     const activeWeaponId = itemSystem.getActiveWeaponId?.() ?? itemSystem.equippedWeaponId;
+
+    if (activeWeaponId === "ak" && itemSystem.hasItem("ak")) {
+        return {
+            id: "ak",
+            damage: 46,
+            range: 54,
+            cooldown: 0.24,
+            minDot: AIM_CONE_DOT,
+            kind: "ranged",
+            aimAssistRadius: 2.0,
+        };
+    }
 
     if (activeWeaponId === "pistol" && itemSystem.hasItem("pistol")) {
         return {

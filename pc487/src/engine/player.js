@@ -1,4 +1,9 @@
-import { createEquippedGunMesh, createEquippedRockMesh, createEquippedStickMesh } from "./items.js";
+import {
+    createEquippedAkMesh,
+    createEquippedGunMesh,
+    createEquippedRockMesh,
+    createEquippedStickMesh,
+} from "./items.js";
 import { getAimTarget, isAiming } from "./aiming.js";
 import { GAMEPAD_BUTTONS, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
 import { getMobileMoveInput } from "./mobileInput.js";
@@ -298,19 +303,21 @@ function equipItem({ scene, playerModel, itemId }) {
         playerModel.equippedMesh = null;
     }
 
-    if (!["pistol", "stick", "rock"].includes(itemId)) {
+    if (!["pistol", "ak", "stick", "rock"].includes(itemId)) {
         return;
     }
 
     const item = itemId === "pistol"
         ? createEquippedGunMesh(scene)
-        : itemId === "rock"
-            ? createEquippedRockMesh(scene)
-            : createEquippedStickMesh(scene);
+        : itemId === "ak"
+            ? createEquippedAkMesh(scene)
+            : itemId === "rock"
+                ? createEquippedRockMesh(scene)
+                : createEquippedStickMesh(scene);
     item.parent = playerModel.rightHandSocket;
     item.position.set(0.02, itemId === "rock" ? -0.34 : -0.04, itemId === "rock" ? 0.08 : 0.16);
-    item.rotation.y = BABYLON.Tools.ToRadians(itemId === "pistol" ? 4 : -18);
-    item.rotation.z = BABYLON.Tools.ToRadians(itemId === "pistol" ? 0 : -32);
+    item.rotation.y = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 4 : -18);
+    item.rotation.z = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 0 : -32);
     playerModel.equippedMesh = item;
 }
 
@@ -563,8 +570,9 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds) {
         playerModel.rightLeg.rotation.x *= 0.8;
     }
 
-    const aimingPistol = isAiming() && playerModel.equippedMesh?.name === "equippedPistol";
-    const aimBlendTarget = aimingPistol ? 1 : 0;
+    const aimingRifle = isAiming()
+        && (playerModel.equippedMesh?.name === "equippedPistol" || playerModel.equippedMesh?.name === "equippedAk");
+    const aimBlendTarget = aimingRifle ? 1 : 0;
     playerModel.aimBlend += (aimBlendTarget - playerModel.aimBlend) * (1 - Math.exp(-14 * deltaSeconds));
 
     if (playerModel.aimBlend > 0.01) {

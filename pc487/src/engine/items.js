@@ -1,4 +1,5 @@
 import { GAMEPAD_BUTTONS, consumeGamepadButton } from "./gamepad.js";
+import { createAk47Mesh, MAFIA_AK_POSITION } from "./mafia.js";
 
 const PICKUP_DISTANCE = 3.2;
 const ROCK_SOURCE_DISTANCE = 4.1;
@@ -16,6 +17,7 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
         createStickPickup(scene, new BABYLON.Vector3(26, 0.72, -12)),
         createRockPickup(scene, new BABYLON.Vector3(39, 0.55, 15)),
         createGunPickup(scene, new BABYLON.Vector3(42, 0.9, 28)),
+        createAkPickup(scene, new BABYLON.Vector3(MAFIA_AK_POSITION.x, MAFIA_AK_POSITION.y, MAFIA_AK_POSITION.z)),
     ];
     const rockSources = [
         createRockSource(scene, new BABYLON.Vector3(-18.5, 0, 3.4), 1.75),
@@ -34,7 +36,7 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
     }
 
     function getAvailableWeaponIds() {
-        return ["pistol", "rock", "stick"].filter((weaponId) => (
+        return ["pistol", "ak", "rock", "stick"].filter((weaponId) => (
             weaponId === "rock" ? rockAmmo > 0 : inventory.some((item) => item.id === weaponId)
         ));
     }
@@ -42,6 +44,10 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
     function getWeaponLabel(itemId) {
         if (itemId === "pistol") {
             return "Pistol";
+        }
+
+        if (itemId === "ak") {
+            return "Cuerno de Chivo";
         }
 
         if (itemId === "rock") {
@@ -500,6 +506,37 @@ function createInputState() {
             }
         },
     };
+}
+
+function createAkPickup(scene, position) {
+    const mesh = new BABYLON.TransformNode("pickupAk47Root", scene);
+    mesh.position.copyFrom(position);
+
+    const marker = createPickupMarker(scene);
+    marker.parent = mesh;
+
+    const gun = createAk47Mesh(scene, "pickupAk47");
+    gun.parent = mesh;
+    gun.position.y = 0.35;
+    gun.rotation.set(BABYLON.Tools.ToRadians(8), BABYLON.Tools.ToRadians(-25), BABYLON.Tools.ToRadians(8));
+    gun.scaling.setAll(0.78);
+
+    return {
+        id: "ak",
+        label: "Cuerno de Chivo",
+        mesh,
+        gun,
+        marker,
+        bobTime: 0,
+        collected: false,
+    };
+}
+
+export function createEquippedAkMesh(scene) {
+    const mesh = createAk47Mesh(scene, "equippedAk");
+    mesh.scaling.setAll(0.46);
+    mesh.rotation.x = BABYLON.Tools.ToRadians(90);
+    return mesh;
 }
 
 export function createEquippedGunMesh(scene) {

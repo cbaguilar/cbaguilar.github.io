@@ -258,6 +258,14 @@ function drawRadar(ctx, sceneState, width, height) {
         }
     }
 
+    for (const truck of sceneState.mafiaConvoy?.trucks ?? []) {
+        const point = worldToRadar(truck.x, truck.z);
+        if (Math.hypot(point.x - cx, point.y - cy) <= RADAR_RADIUS - 4) {
+            ctx.fillStyle = "rgb(216 46 46 / 90%)";
+            ctx.fillRect(point.x - 2.5, point.y - 3.5, 5, 7);
+        }
+    }
+
     // Player arrow at center.
     const yaw = player.rotation.y;
     const fx = Math.sin(yaw);
@@ -297,6 +305,7 @@ function drawWeaponReadout(ctx, sceneState, width, height) {
 
     const labels = {
         pistol: "PISTOL",
+        ak: "CUERNO DE CHIVO",
         rock: `ROCK x${sceneState.itemSystem?.rockAmmo ?? 0}`,
         stick: "STICK",
     };

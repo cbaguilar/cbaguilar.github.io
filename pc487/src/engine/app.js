@@ -14,6 +14,7 @@ import {
 } from "./gamepad.js";
 import { createGui2d } from "./gui2d.js";
 import { createItemSystem } from "./items.js";
+import { createMafiaConvoy, isMafiaCampArea } from "./mafia.js";
 import { createNpcSystem } from "./npcs.js";
 import { createPlayerController } from "./player.js";
 import { createVehicleController } from "./vehicle.js";
@@ -250,6 +251,7 @@ function createScene(engine, canvas) {
         cameraRegionController: null,
         collisionWorld: null,
         terrain: null,
+        mafiaConvoy: null,
         traversalCourse: null,
         traversalCourseController: null,
         gui2d: null,
@@ -260,7 +262,12 @@ function createScene(engine, canvas) {
 
     sceneState.terrain = createTerrain(scene);
     sceneState.roads = createRiverCorridor(scene);
-    sceneState.buildings = [...createRiparianVegetation(scene, sceneState.terrain), ...createMilitaryBase(scene)];
+    sceneState.mafiaConvoy = createMafiaConvoy(scene);
+    sceneState.buildings = [
+        ...createRiparianVegetation(scene, sceneState.terrain),
+        ...createMilitaryBase(scene),
+        ...sceneState.mafiaConvoy.blockers,
+    ];
     sceneState.traversalCourse = createTraversalCourse(scene);
     sceneState.collisionWorld = createCollisionWorld(sceneState.buildings);
     sceneState.audioSystem = createAudioSystem();
@@ -1073,7 +1080,13 @@ function createRiparianVegetation(scene, terrain) {
         const side = i % 2 === 0 ? -1 : 1;
         const z = riverZ(x) + side * seededRange(i + 100, 12, 34);
 
-        if (Math.hypot(x, z) < 14 || (x > -26 && x < 62 && z > -28 && z < 32) || isMilitaryBaseArea(x, z)) {
+        if (
+            Math.hypot(x, z) < 14
+            || (x > -26 && x < 62 && z > -28 && z < 32)
+            || isMilitaryBaseArea(x, z)
+            || isMafiaCampArea(x, z)
+            || Math.hypot(x - 72, z - 23) < 7
+        ) {
             continue;
         }
 
@@ -1094,7 +1107,13 @@ function createRiparianVegetation(scene, terrain) {
     for (let i = 0; i < 24; i += 1) {
         const x = seededRange(i + 400, -88, 88);
         const z = riverZ(x) + seededRange(i + 500, -42, 42);
-        if (Math.hypot(x, z) < 12 || isStartingClearing(x, z) || isMilitaryBaseArea(x, z)) continue;
+        if (
+            Math.hypot(x, z) < 12
+            || isStartingClearing(x, z)
+            || isMilitaryBaseArea(x, z)
+            || isMafiaCampArea(x, z)
+            || Math.hypot(x - 72, z - 23) < 6
+        ) continue;
         const nearWater = Math.abs(z - riverZ(x)) < 16;
         createShrub(scene, {
             name: nearWater ? `riverReed${i}` : `sageScrub${i}`,
@@ -1109,6 +1128,7 @@ function createRiparianVegetation(scene, terrain) {
     for (let i = 0; i < 8; i += 1) {
         const x = seededRange(i + 700, -74, 74);
         const z = riverZ(x) + seededRange(i + 800, -10, 12);
+        if (isMafiaCampArea(x, z)) continue;
         blockers.push(createBoulder(scene, `riverBoulder${i}`, x, z, seededRange(i + 900, 1.4, 2.9), rockMaterial));
     }
 
