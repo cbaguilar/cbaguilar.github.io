@@ -4,7 +4,7 @@ import { riverCenterZ } from "./terrain.js";
 const RADAR_RADIUS = 66;
 const RADAR_WORLD_RADIUS = 56;
 const RADAR_MARGIN = 26;
-const COARSE_POINTER = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+const COARSE_POINTER = typeof window !== "undefined" && window.matchMedia?.("(hover: none), (pointer: coarse)").matches;
 
 export function createGui2d(sceneState) {
     const canvas = document.querySelector("#gui-2d");
@@ -31,10 +31,6 @@ export function createGui2d(sceneState) {
     window.addEventListener("resize", resize);
 
     const observer = sceneState.scene.onBeforeRenderObservable.add(() => {
-        if (canvas.clientWidth !== width || canvas.clientHeight !== height) {
-            resize();
-        }
-
         ctx.clearRect(0, 0, width, height);
 
         if (sceneState.cutsceneSystem?.active) {
@@ -151,7 +147,7 @@ function drawPlayerHealth(ctx, sceneState, width, height) {
     const ratio = Math.max(0, Math.min(1, (playerController.health ?? 100) / (playerController.maxHealth ?? 100)));
     const barWidth = COARSE_POINTER ? 150 : 164;
     const x = COARSE_POINTER ? width / 2 - barWidth / 2 : RADAR_MARGIN;
-    const y = COARSE_POINTER ? 18 : height - RADAR_MARGIN - RADAR_RADIUS * 2 - 16;
+    const y = COARSE_POINTER ? 100 : height - RADAR_MARGIN - RADAR_RADIUS * 2 - 16;
 
     ctx.save();
     ctx.fillStyle = "rgb(10 12 12 / 68%)";

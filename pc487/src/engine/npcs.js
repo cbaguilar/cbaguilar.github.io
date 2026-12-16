@@ -1,3 +1,4 @@
+import { getGamepadMoveInput } from "./gamepad.js";
 import { createAk47Mesh, MAFIA_GUARDS } from "./mafia.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
@@ -16,7 +17,7 @@ const CHARGER_CHARGE_SECONDS = 0.58;
 const CHARGER_RECOVER_SECONDS = 0.9;
 const CHARGER_SPEED = 16;
 
-export function createNpcSystem({ scene, collisionWorld, playerController, audioSystem = null, onPromptChange = null }) {
+export function createNpcSystem({ scene, collisionWorld, playerController, audioSystem = null, onPromptChange = null, terrain = null }) {
     const rideInput = createRideInputState();
     let activeMount = null;
     const npcs = [
@@ -89,7 +90,7 @@ export function createNpcSystem({ scene, collisionWorld, playerController, audio
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
 
         for (const npc of npcs) {
-            updateNpc(npc, collisionWorld, rideInput, playerController, deltaSeconds, npcs, audioSystem, onPromptChange);
+            updateNpc(npc, collisionWorld, rideInput, playerController, deltaSeconds, npcs, audioSystem, onPromptChange, terrain);
         }
     });
 
@@ -126,10 +127,12 @@ export function createNpcSystem({ scene, collisionWorld, playerController, audio
             mount.ride.steeringAngle = 0;
             mount.model.playerRiderRoot?.setEnabled(false);
             const exitOffset = getForward(mount.proxy).scale(-2.2).add(getRight(mount.proxy).scale(1.8));
+            const exitX = clamp(mount.proxy.position.x + exitOffset.x, -86, 86);
+            const exitZ = clamp(mount.proxy.position.z + exitOffset.z, -86, 86);
             playerMesh.position.set(
-                clamp(mount.proxy.position.x + exitOffset.x, -86, 86),
-                1,
-                clamp(mount.proxy.position.z + exitOffset.z, -86, 86),
+                exitX,
+                1 + (terrain?.getHeightAt(exitX, exitZ) ?? 0),
+                exitZ,
             );
             playerMesh.rotation.y = mount.proxy.rotation.y;
             activeMount = null;
@@ -468,9 +471,9 @@ function createLeg(scene, parent, name, position, pantsMaterial, shoeMaterial) {
     return legRoot;
 }
 
-function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSeconds, allNpcs = [], audioSystem = null, onPromptChange = null) {
+function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSeconds, allNpcs = [], audioSystem = null, onPromptChange = null, terrain = null) {
     if (npc.ridden) {
-        updateMountedHorse(npc, collisionWorld, rideInput, deltaSeconds);
+        updateMountedHorse(npc, collisionWorld, rideInput, deltaSeconds, terrain);
         return;
     }
 
@@ -822,7 +825,7 @@ function integrateNpcVelocity(npc, collisionWorld, deltaSeconds, drag) {
     npc.origin.z += (npc.proxy.position.z - npc.origin.z) * 0.04;
 }
 
-function updateMountedHorse(npc, collisionWorld, rideInput, deltaSeconds) {
+function updateMountedHorse(npc, collisionWorld, rideInput, deltaSeconds, terrain = null) {
     const acceleration = 11;
     const rollingDrag = 3.2;
     const brakeDrag = 12;
@@ -859,24 +862,49 @@ function updateMountedHorse(npc, collisionWorld, rideInput, deltaSeconds) {
     const collided = resolvedPosition.x !== npc.proxy.position.x || resolvedPosition.z !== npc.proxy.position.z;
     npc.proxy.position.x = resolvedPosition.x;
     npc.proxy.position.z = resolvedPosition.z;
-    npc.proxy.position.y = NPC_HALF_HEIGHT;
+    const groundHeight = terrain?.getHeightAt(npc.proxy.position.x, npc.proxy.position.z) ?? 0;
+    npc.proxy.position.y = NPC_HALF_HEIGHT + groundHeight;
 
     if (collided) {
         npc.ride.speed *= -0.18;
     }
 
+    let slopePitch = 0;
+    let slopeRoll = 0;
+    if (terrain) {
+        const forward = getForward(npc.proxy);
+        const right = getRight(npc.proxy);
+        const halfLength = 1.7;
+        const halfWidth = 0.9;
+        const front = terrain.getHeightAt(npc.proxy.position.x + forward.x * halfLength, npc.proxy.position.z + forward.z * halfLength);
+        const back = terrain.getHeightAt(npc.proxy.position.x - forward.x * halfLength, npc.proxy.position.z - forward.z * halfLength);
+        const rightHeight = terrain.getHeightAt(npc.proxy.position.x + right.x * halfWidth, npc.proxy.position.z + right.z * halfWidth);
+        const leftHeight = terrain.getHeightAt(npc.proxy.position.x - right.x * halfWidth, npc.proxy.position.z - right.z * halfWidth);
+        slopePitch = -Math.atan2(front - back, halfLength * 2);
+        slopeRoll = Math.atan2(leftHeight - rightHeight, halfWidth * 2);
+    }
+
     npc.origin.x = npc.proxy.position.x;
     npc.origin.z = npc.proxy.position.z;
+    npc.origin.y = npc.proxy.position.y;
     npc.ride.walkTime += Math.abs(npc.ride.speed) * deltaSeconds * 3.8;
-    animateHorseRide(npc.model, npc.ride.walkTime, Math.min(Math.abs(npc.ride.speed) / maxForward, 1), npc.ride.steeringAngle);
+    animateHorseRide(
+        npc.model,
+        npc.ride.walkTime,
+        Math.min(Math.abs(npc.ride.speed) / maxForward, 1),
+        npc.ride.steeringAngle,
+        slopePitch,
+        slopeRoll,
+    );
 }
 
-function animateHorseRide(model, walkTime, moveAmount, steeringAngle) {
+function animateHorseRide(model, walkTime, moveAmount, steeringAngle, slopePitch = 0, slopeRoll = 0) {
     if (!model.horseRoot) {
         return;
     }
 
-    model.root.rotation.z = 0;
+    model.root.rotation.x = slopePitch;
+    model.root.rotation.z = slopeRoll;
     model.horseRoot.rotation.y = steeringAngle * 0.12;
     model.horseRoot.position.y = Math.abs(Math.sin(walkTime)) * 0.045 * moveAmount;
 
@@ -930,11 +958,11 @@ function createRideInputState() {
     return {
         get throttle() {
             const keyboardThrottle = Number(pressed.has("KeyW")) - Number(pressed.has("KeyS"));
-            return clamp(keyboardThrottle + getMobileMoveInput().forward, -1, 1);
+            return clamp(keyboardThrottle + getMobileMoveInput().forward + getGamepadMoveInput().forward, -1, 1);
         },
         get steering() {
             const keyboardSteering = Number(pressed.has("KeyD")) - Number(pressed.has("KeyA"));
-            return clamp(keyboardSteering + getMobileMoveInput().right, -1, 1);
+            return clamp(keyboardSteering + getMobileMoveInput().right + getGamepadMoveInput().right, -1, 1);
         },
         dispose() {
             window.removeEventListener("keydown", onKeyDown);

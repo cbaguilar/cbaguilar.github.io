@@ -155,6 +155,10 @@ h1 {
     display: none;
     pointer-events: none;
     z-index: 2;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 #camera-touch-zone {
@@ -269,7 +273,7 @@ h1 {
 
 #mobile-aim {
     position: absolute;
-    right: 112px;
+    right: 118px;
     bottom: max(206px, calc(env(safe-area-inset-bottom) + 182px));
     width: 68px;
     height: 68px;
@@ -292,7 +296,7 @@ h1 {
 
 #mobile-handbrake {
     position: absolute;
-    right: 112px;
+    right: 134px;
     bottom: max(128px, calc(env(safe-area-inset-bottom) + 104px));
     display: none;
     width: 68px;
@@ -320,7 +324,7 @@ h1 {
 
 #mobile-jump {
     position: absolute;
-    right: 112px;
+    right: 134px;
     bottom: max(128px, calc(env(safe-area-inset-bottom) + 104px));
     width: 68px;
     height: 68px;
@@ -406,7 +410,7 @@ h1 {
 
 #mobile-pickup {
     position: absolute;
-    right: 112px;
+    right: 100px;
     bottom: max(40px, calc(env(safe-area-inset-bottom) + 16px));
     display: none;
     min-width: 104px;
@@ -565,6 +569,12 @@ h1 {
 @media (hover: none), (pointer: coarse) {
     #mobile-controls {
         display: block;
+    }
+
+    #debug-toggle,
+    #debug-teleport,
+    #debug-noclip {
+        display: none;
     }
 
     #hud {

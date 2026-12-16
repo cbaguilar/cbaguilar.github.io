@@ -22,7 +22,8 @@ const GRAVITY_ACCEL = 7.5;
 
 export function createVehicleController({ scene, collisionWorld, terrain = null, options = {} }) {
     const mesh = options.mesh ?? createVehicleMesh(scene);
-    const input = createInputState();
+    const ownsInput = !options.input;
+    const input = options.input ?? createInputState();
     const settings = {
         maxForward: MAX_FORWARD_SPEED,
         maxReverse: MAX_REVERSE_SPEED,
@@ -32,6 +33,8 @@ export function createVehicleController({ scene, collisionWorld, terrain = null,
         wheelRadius: WHEEL_RADIUS,
         gravityAccel: GRAVITY_ACCEL,
         collisionRadius: VEHICLE_COLLISION_RADIUS,
+        collisionCircleOffset: 2.75,
+        collisionCircleRadius: 2.25,
         enterDistance: ENTER_DISTANCE,
         rootHeight: 0.8,
         label: "Cement truck",
@@ -60,10 +63,14 @@ export function createVehicleController({ scene, collisionWorld, terrain = null,
     mesh.position.set(spawn.x, settings.rootHeight + (terrain?.getHeightAt(spawn.x, spawn.z) ?? 0), spawn.z);
     mesh.rotation.y = spawn.rotationY;
 
+    let terrainPoseInitialized = false;
     const observer = scene.onBeforeRenderObservable.add(() => {
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
         updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSeconds, settings });
-        updateVehicleTerrainPose(mesh, terrain, movement, settings.rootHeight);
+        if (movement.active || !terrainPoseInitialized) {
+            updateVehicleTerrainPose(mesh, terrain, movement, settings.rootHeight);
+            terrainPoseInitialized = true;
+        }
         updateDrumSpin(mesh, movement, deltaSeconds, settings);
     });
 
@@ -91,9 +98,22 @@ export function createVehicleController({ scene, collisionWorld, terrain = null,
         get forward() {
             return getForward(mesh);
         },
+        get velocity() {
+            return movement.velocity;
+        },
         applyImpactSlowdown(multiplier) {
             movement.speed *= multiplier;
             movement.velocity.scaleInPlace(multiplier);
+        },
+        pushBy(x, z) {
+            mesh.position.x = clamp(mesh.position.x + x, -WORLD_LIMIT, WORLD_LIMIT);
+            mesh.position.z = clamp(mesh.position.z + z, -WORLD_LIMIT, WORLD_LIMIT);
+        },
+        applyImpulse(x, z) {
+            movement.velocity.x += x;
+            movement.velocity.z += z;
+            const forward = getForward(mesh);
+            movement.speed = movement.velocity.x * forward.x + movement.velocity.z * forward.z;
         },
         applyTestDamage(amount) {
             movement.damage = clamp(movement.damage + amount, 0, DESTROYED_DAMAGE);
@@ -131,7 +151,9 @@ export function createVehicleController({ scene, collisionWorld, terrain = null,
             scene.onBeforeRenderObservable.remove(observer);
             movement.smokeEffect?.dispose();
             movement.fireEffect?.dispose();
-            input.dispose();
+            if (ownsInput) {
+                input.dispose();
+            }
             mesh.dispose(false, true);
         },
     };
@@ -596,6 +618,7 @@ function createInputState() {
         event.preventDefault();
         mobileHandbrake = true;
         mobileBrakeButton?.classList.add("is-pressed");
+        mobileBrakeButton?.setPointerCapture?.(event.pointerId);
     }
 
     function onMobileBrakeUp() {
@@ -639,15 +662,12 @@ function createInputState() {
 function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSeconds, settings }) {
     const dt = Math.min(deltaSeconds, 0.05);
     movement.damageCooldown = Math.max(0, movement.damageCooldown - dt);
-    const handbrake = Boolean(input.handbrake);
+    const isDriven = movement.active;
+    const handbrake = isDriven && Boolean(input.handbrake);
     movement.handbrake = handbrake;
-    updateTruckLights(mesh, movement, input, handbrake);
-
-    if (!movement.active) {
-        updateWheelVisuals(mesh, movement);
-        updateVehicleDamageEffects(mesh, movement);
-        return;
-    }
+    const throttle = isDriven ? input.throttle : 0;
+    const steerInput = isDriven ? input.steering : 0;
+    updateTruckLights(mesh, movement, throttle, handbrake);
 
     if (movement.destroyed) {
         movement.speed = 0;
@@ -657,8 +677,11 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
         return;
     }
 
-    const throttle = input.throttle;
-    const steerInput = input.steering;
+    if (!isDriven && Math.abs(movement.speed) < 0.02 && movement.velocity.lengthSquared() < 0.0004) {
+        updateWheelVisuals(mesh, movement);
+        updateVehicleDamageEffects(mesh, movement);
+        return;
+    }
     const forward = getForward(mesh);
     const right = getRight(mesh);
 
@@ -775,11 +798,11 @@ function updateDrumSpin(mesh, movement, deltaSeconds, settings) {
     drumSpin.rotation.y = movement.mixerSpin;
 }
 
-function updateTruckLights(mesh, movement, input, handbrake) {
+function updateTruckLights(mesh, movement, throttle, handbrake) {
     const brakeMaterial = mesh.metadata?.brakeLightMaterial;
     const reverseMaterial = mesh.metadata?.reverseLightMaterial;
-    const braking = handbrake || (input.throttle < 0 && movement.speed > 0.3);
-    const reversing = input.throttle < 0 && movement.speed <= 0.3;
+    const braking = handbrake || (throttle < 0 && movement.speed > 0.3);
+    const reversing = throttle < 0 && movement.speed <= 0.3;
 
     if (brakeMaterial) {
         brakeMaterial.emissiveColor = braking
@@ -1041,13 +1064,100 @@ function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
 }
 
+
+function resolveFleetCollisions(vehicles, collisionWorld) {
+    for (let i = 0; i < vehicles.length; i += 1) {
+        for (let j = i + 1; j < vehicles.length; j += 1) {
+            const a = vehicles[i];
+            const b = vehicles[j];
+            if (a.destroyed || b.destroyed) {
+                continue;
+            }
+
+            const circlesA = getVehicleBodyCircles(a);
+            const circlesB = getVehicleBodyCircles(b);
+            let deepest = null;
+
+            for (const ca of circlesA) {
+                for (const cb of circlesB) {
+                    const dx = cb.x - ca.x;
+                    const dz = cb.z - ca.z;
+                    const distance = Math.hypot(dx, dz);
+                    const minimumDistance = ca.radius + cb.radius;
+                    if (distance >= minimumDistance) {
+                        continue;
+                    }
+                    const penetration = minimumDistance - distance;
+                    if (!deepest || penetration > deepest.penetration) {
+                        deepest = {
+                            nx: distance > 0.0001 ? dx / distance : 1,
+                            nz: distance > 0.0001 ? dz / distance : 0,
+                            penetration,
+                        };
+                    }
+                }
+            }
+
+            if (!deepest) {
+                continue;
+            }
+
+            const invMassA = 1 / (a === vehicles[0] ? 3.2 : 1.5);
+            const invMassB = 1 / (b === vehicles[0] ? 3.2 : 1.5);
+            const totalInv = invMassA + invMassB;
+            const penetration = Math.min(deepest.penetration, 1.5);
+
+            const pushA = penetration * (invMassA / totalInv);
+            const pushB = penetration * (invMassB / totalInv);
+            const previousA = a.mesh.position.clone();
+            const previousB = b.mesh.position.clone();
+            a.pushBy(-deepest.nx * pushA, -deepest.nz * pushA);
+            b.pushBy(deepest.nx * pushB, deepest.nz * pushB);
+
+            if (collisionWorld) {
+                const resolvedA = collisionWorld.resolveCircleMovement(a.mesh.position, previousA, a.settings.collisionRadius);
+                a.mesh.position.x = resolvedA.x;
+                a.mesh.position.z = resolvedA.z;
+                const resolvedB = collisionWorld.resolveCircleMovement(b.mesh.position, previousB, b.settings.collisionRadius);
+                b.mesh.position.x = resolvedB.x;
+                b.mesh.position.z = resolvedB.z;
+            }
+
+            const relX = b.velocity.x - a.velocity.x;
+            const relZ = b.velocity.z - a.velocity.z;
+            const normalSpeed = relX * deepest.nx + relZ * deepest.nz;
+
+            if (normalSpeed < 0) {
+                const restitution = 0.28;
+                const impulse = (-(1 + restitution) * normalSpeed) / totalInv;
+                a.applyImpulse(-deepest.nx * impulse * invMassA, -deepest.nz * impulse * invMassA);
+                b.applyImpulse(deepest.nx * impulse * invMassB, deepest.nz * impulse * invMassB);
+            }
+        }
+    }
+}
+
+function getVehicleBodyCircles(controller) {
+    const mesh = controller.mesh;
+    const settings = controller.settings;
+    const forward = getForward(mesh);
+    const offset = settings.collisionCircleOffset ?? (settings.collisionRadius * 0.65);
+    const radius = settings.collisionCircleRadius ?? (settings.collisionRadius * 0.53);
+    return [
+        { x: mesh.position.x + forward.x * offset, z: mesh.position.z + forward.z * offset, radius },
+        { x: mesh.position.x - forward.x * offset, z: mesh.position.z - forward.z * offset, radius },
+    ];
+}
+
 export function createVehicleFleet({ scene, collisionWorld, terrain = null }) {
-    const cementTruck = createVehicleController({ scene, collisionWorld, terrain });
+    const sharedInput = createInputState();
+    const cementTruck = createVehicleController({ scene, collisionWorld, terrain, options: { input: sharedInput } });
     const pickups = MAFIA_TRUCKS.map((spec, index) => createVehicleController({
         scene,
         collisionWorld,
         terrain,
         options: {
+            input: sharedInput,
             mesh: createMafiaPickupMesh(scene, spec, index),
             spawn: { x: spec.x, z: spec.z, rotationY: spec.rotationY },
             tuning: {
@@ -1059,6 +1169,8 @@ export function createVehicleFleet({ scene, collisionWorld, terrain = null }) {
                 wheelRadius: 0.65,
                 gravityAccel: 8,
                 collisionRadius: 3.2,
+                collisionCircleOffset: 2.15,
+                collisionCircleRadius: 1.9,
                 enterDistance: 7,
                 rootHeight: 0,
                 label: "Mafia pickup",
@@ -1067,6 +1179,10 @@ export function createVehicleFleet({ scene, collisionWorld, terrain = null }) {
     }));
     const vehicles = [cementTruck, ...pickups];
     let activeController = null;
+
+    scene.onBeforeRenderObservable.add(() => {
+        resolveFleetCollisions(vehicles, collisionWorld);
+    });
 
     const fleet = {
         vehicles,
@@ -1146,6 +1262,7 @@ export function createVehicleFleet({ scene, collisionWorld, terrain = null }) {
             for (const controller of vehicles) {
                 controller.dispose();
             }
+            sharedInput.dispose();
         },
     };
 

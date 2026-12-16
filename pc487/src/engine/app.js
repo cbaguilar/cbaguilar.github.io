@@ -57,6 +57,14 @@ const CAMERA_MODES = {
         upperBetaLimit: 82,
         screenOffsetX: 0.7,
     },
+    mount: {
+        radius: 12,
+        lowerRadiusLimit: 8,
+        upperRadiusLimit: 20,
+        lowerBetaLimit: 52,
+        upperBetaLimit: 82,
+        screenOffsetX: 0.7,
+    },
     aim: {
         radius: 4.4,
         lowerRadiusLimit: 3.2,
@@ -294,6 +302,7 @@ function createScene(engine, canvas) {
         playerController: sceneState.playerController,
         audioSystem: sceneState.audioSystem,
         onPromptChange: updateInteractionPrompt,
+        terrain: sceneState.terrain,
     });
     sceneState.itemSystem = createItemSystem({
         scene,
@@ -310,6 +319,7 @@ function createScene(engine, canvas) {
         npcSystem: sceneState.npcSystem,
         audioSystem: sceneState.audioSystem,
         onPromptChange: updateInteractionPrompt,
+        terrain: sceneState.terrain,
     });
     sceneState.vehicleImpactSystem = createVehicleImpactSystem({
         scene,
@@ -317,6 +327,7 @@ function createScene(engine, canvas) {
         npcSystem: sceneState.npcSystem,
         audioSystem: sceneState.audioSystem,
         onPromptChange: updateInteractionPrompt,
+        terrain: sceneState.terrain,
     });
     sceneState.vehicleAudioController = createVehicleAudioController(sceneState);
     camera.lockedTarget = sceneState.playerController.mesh;
@@ -468,8 +479,10 @@ function createCameraRegionController(sceneState) {
         } else if (sceneState.aircraftController.active) {
             applyCameraMode(sceneState.camera, "aircraft");
             updateAircraftChaseCamera(sceneState.camera, sceneState.aircraftController.mesh, deltaSeconds);
-        } else if (sceneState.vehicleController.active || sceneState.npcSystem.activeMount) {
+        } else if (sceneState.vehicleController.active) {
             applyCameraMode(sceneState.camera, "vehicle");
+        } else if (sceneState.npcSystem.activeMount) {
+            applyCameraMode(sceneState.camera, "mount");
         } else {
             const target = sceneState.camera.lockedTarget ?? sceneState.playerController.mesh;
             applyCameraMode(sceneState.camera, target.position.x >= OVERWORLD_THRESHOLD_X ? "overworld" : "forest");
@@ -670,7 +683,7 @@ function createTestControls(sceneState) {
             }
 
             sceneState.camera.lockedTarget = mount.proxy;
-            applyCameraMode(sceneState.camera, "vehicle");
+            applyCameraMode(sceneState.camera, "mount");
             document.querySelector("#game-shell")?.classList.add("is-driving");
             return true;
         },
@@ -778,7 +791,7 @@ function createInteractionController(sceneState) {
 
         sceneState.playerController.setActive(false);
         sceneState.camera.lockedTarget = mount.proxy;
-        applyCameraMode(sceneState.camera, "vehicle");
+        applyCameraMode(sceneState.camera, "mount");
         gameShell?.classList.add("is-driving");
         updateMobileVehicleButton();
         updateInteractionPrompt(`Riding ${mount.mountLabel}`);
@@ -1006,10 +1019,11 @@ function isStartingClearing(x, z) {
 }
 
 function createRiverCorridor(scene) {
-    const riverMaterial = makeMaterial(scene, "muckySantaAnaRiver", 0.39, 0.24, 0.11);
-    riverMaterial.specularColor = new BABYLON.Color3(0.14, 0.1, 0.06);
+    const riverMaterial = makeMaterial(scene, "muckySantaAnaRiver", 0.36, 0.43, 0.41);
+    riverMaterial.specularColor = new BABYLON.Color3(0.42, 0.46, 0.44);
     const sandMaterial = makeMaterial(scene, "riverSandbar", 0.68, 0.62, 0.47);
     const gravelMaterial = makeMaterial(scene, "dryWashGravel", 0.42, 0.39, 0.34);
+    const wetSandMaterial = makeMaterial(scene, "wetRiverSand", 0.52, 0.48, 0.38);
     const trailMaterial = makeMaterial(scene, "singleTrackTrail", 0.5, 0.43, 0.31);
     const roadMaterial = makeMaterial(scene, "overworldAccessRoad", 0.1, 0.105, 0.1);
     const pieces = [];
@@ -1019,11 +1033,34 @@ function createRiverCorridor(scene) {
         const x = -86 + t * 172;
         const z = riverZ(x);
         const angle = riverAngle(x);
-        const width = 12 + Math.sin(t * Math.PI * 4) * 2.5;
+        const width = 17 + Math.sin(t * Math.PI * 4) * 2.6;
 
-        pieces.push(addFlatBox(scene, "riverWater", { width: 11, depth: width }, [x, 0.045, z], angle, riverMaterial));
-        pieces.push(addFlatBox(scene, "riverSandbarNorth", { width: 12, depth: 7 }, [x + 1.8, 0.055, z - width * 0.58], angle + 0.06, sandMaterial));
-        pieces.push(addFlatBox(scene, "riverSandbarSouth", { width: 12, depth: 6 }, [x - 1.2, 0.052, z + width * 0.62], angle - 0.04, gravelMaterial));
+        pieces.push(addFlatBox(scene, "riverWater", { width: 12, depth: width }, [x, 0.04, z], angle, riverMaterial));
+        pieces.push(addFlatBox(scene, "riverSandbarNorth", { width: 12, depth: 7.4 }, [x + 1.8, 0.058, z - width * 0.62], angle + 0.06, sandMaterial));
+        pieces.push(addFlatBox(scene, "riverSandbarSouth", { width: 12, depth: 6.6 }, [x - 1.2, 0.055, z + width * 0.64], angle - 0.04, gravelMaterial));
+
+        // Exposed mid-channel sand and gravel bars split the water into shallow braids.
+        if (i % 2 === 0) {
+            const midOffset = Math.sin(i * 1.7) * 3.4;
+            pieces.push(addFlatBox(
+                scene,
+                "riverMidSandbar",
+                { width: 8.4, depth: 3.0 + Math.abs(Math.sin(i * 2.1)) * 2.4 },
+                [x - 1.4, 0.064, z + midOffset],
+                angle + 0.24,
+                i % 4 === 0 ? sandMaterial : wetSandMaterial,
+            ));
+        }
+        if (i % 3 === 0) {
+            pieces.push(addFlatBox(
+                scene,
+                "riverMidGravelBar",
+                { width: 5.2, depth: 2.2 },
+                [x + 2.5, 0.061, z - Math.sin(i * 1.7) * 2.6],
+                angle - 0.22,
+                gravelMaterial,
+            ));
+        }
     }
 
     for (const trail of [
@@ -1054,8 +1091,6 @@ function createRiparianVegetation(scene, terrain) {
     const sycamoreLeafMaterial = riparian.sycamoreLeaves;
     const scrubMaterial = riparian.sageScrub;
     const reedMaterial = riparian.riverReeds;
-    const rockMaterial = makeMaterial(scene, "riverBoulder", 0.32, 0.3, 0.27);
-    const mudMaterial = makeMaterial(scene, "sinkingMud", 0.18, 0.11, 0.06);
     const blockers = [];
 
     const treeWallSpecs = [
@@ -1070,15 +1105,6 @@ function createRiparianVegetation(scene, terrain) {
 
     for (const wall of treeWallSpecs) {
         createBrushWall(scene, wall, blockers, darkLeafMaterial, scrubMaterial);
-    }
-
-    for (const mud of [
-        { name: "spawnMudPocket", x: 6, z: 9, width: 7, depth: 5.5 },
-        { name: "forkMudSink", x: 24, z: 6, width: 8.5, depth: 6.5 },
-        { name: "southMudSink", x: 33, z: 20, width: 10, depth: 6 },
-        { name: "exitMudShelf", x: 51, z: 3, width: 9, depth: 7 },
-    ]) {
-        blockers.push(createMudBog(scene, mud, mudMaterial));
     }
 
     for (let i = 0; i < 26; i += 1) {
@@ -1110,6 +1136,33 @@ function createRiparianVegetation(scene, terrain) {
         }));
     }
 
+    for (const [index, spot] of [
+        { x: -78, offset: 34, height: 15.4, canopy: 6.2 },
+        { x: -62, offset: -34, height: 14.2, canopy: 5.6 },
+        { x: -36, offset: 31, height: 16.6, canopy: 6.9 },
+        { x: -44, offset: -36, height: 14.8, canopy: 5.8 },
+        { x: 32, offset: 41, height: 15.8, canopy: 6.4 },
+        { x: 48, offset: -42, height: 14.5, canopy: 5.7 },
+        { x: 64, offset: 31, height: 15.2, canopy: 6.1 },
+    ].entries()) {
+        const z = riverZ(spot.x) + spot.offset;
+        if (isMilitaryBaseArea(spot.x, z) || isMafiaCampArea(spot.x, z)) {
+            continue;
+        }
+        blockers.push(createTree(scene, {
+            name: `westernSycamore${index}`,
+            x: spot.x,
+            z,
+            y: terrain?.getHeightAt(spot.x, z) ?? 0,
+            height: spot.height,
+            canopy: spot.canopy,
+            trunkScale: 1.55,
+            species: "sycamore",
+            trunkMaterial: sycamoreTrunkMaterial,
+            leafMaterial: sycamoreLeafMaterial,
+        }));
+    }
+
     for (let i = 0; i < 24; i += 1) {
         const x = seededRange(i + 400, -88, 88);
         const z = riverZ(x) + seededRange(i + 500, -42, 42);
@@ -1121,7 +1174,7 @@ function createRiparianVegetation(scene, terrain) {
             || Math.hypot(x - 72, z - 23) < 6
         ) continue;
         const nearWater = Math.abs(z - riverZ(x)) < 16;
-        createShrub(scene, {
+        const shrub = createShrub(scene, {
             name: nearWater ? `riverReed${i}` : `sageScrub${i}`,
             x,
             z,
@@ -1129,13 +1182,7 @@ function createRiparianVegetation(scene, terrain) {
             scale: seededRange(i + 600, nearWater ? 0.45 : 0.75, nearWater ? 0.9 : 1.45),
             material: nearWater ? reedMaterial : scrubMaterial,
         });
-    }
-
-    for (let i = 0; i < 8; i += 1) {
-        const x = seededRange(i + 700, -74, 74);
-        const z = riverZ(x) + seededRange(i + 800, -10, 12);
-        if (isMafiaCampArea(x, z)) continue;
-        blockers.push(createBoulder(scene, `riverBoulder${i}`, x, z, seededRange(i + 900, 1.4, 2.9), rockMaterial));
+        freezeStaticNode(shrub);
     }
 
     return blockers;
@@ -1323,26 +1370,24 @@ function createBrushClump(scene, spec) {
         );
     }
 
+    const trunkHitbox = Math.max(0.55, Math.min(0.95, spec.width * 0.26));
     root.size = {
-        width: spec.width * 1.12,
-        depth: spec.width * 1.12,
+        width: trunkHitbox,
+        depth: trunkHitbox,
         height: 4.2,
     };
+    freezeStaticNode(root);
     return root;
 }
 
-function createMudBog(scene, spec, material) {
-    const bog = addFlatBox(scene, spec.name, {
-        width: spec.width,
-        depth: spec.depth,
-    }, [spec.x, 0.11, spec.z], seededRange(spec.x + spec.z, -0.28, 0.28), material);
-    bog.scaling.y = 0.55;
-    bog.size = {
-        width: spec.width,
-        depth: spec.depth,
-        height: 0.2,
-    };
-    return bog;
+
+function freezeStaticNode(root) {
+    root.computeWorldMatrix(true);
+    root.freezeWorldMatrix?.();
+    for (const child of root.getChildMeshes?.() ?? []) {
+        child.computeWorldMatrix(true);
+        child.freezeWorldMatrix?.();
+    }
 }
 
 function createTree(scene, spec) {
@@ -1354,7 +1399,8 @@ function createTree(scene, spec) {
     const trunkMaterial = spec.trunkMaterial ?? (isSycamore ? riparian.sycamoreBark : riparian.cottonwoodBark);
     const leafMaterial = spec.leafMaterial ?? (isSycamore ? riparian.sycamoreLeaves : riparian.cottonwoodLeaves);
     const seed = hashStringSeed(spec.name);
-    const trunkBottom = clamp(spec.height * 0.105, 0.55, 0.95);
+    const baseTrunkBottom = clamp(spec.height * 0.105, 0.55, 0.95);
+    const trunkBottom = Math.min(1.75, baseTrunkBottom * (spec.trunkScale ?? 1));
     const trunkTop = trunkBottom * (isSycamore ? 0.52 : 0.58);
 
     const trunk = BABYLON.MeshBuilder.CreateCylinder(`${spec.name}Trunk`, {
@@ -1447,10 +1493,11 @@ function createTree(scene, spec) {
     }
 
     root.size = {
-        width: spec.canopy * 0.82,
-        depth: spec.canopy * 0.82,
+        width: Math.max(0.5, trunkBottom),
+        depth: Math.max(0.5, trunkBottom),
         height: spec.height + spec.canopy * 1.8,
     };
+    freezeStaticNode(root);
     return root;
 }
 
@@ -1485,24 +1532,6 @@ function createShrub(scene, spec) {
         height: cardHeight,
     };
     return root;
-}
-
-function createBoulder(scene, name, x, z, scale, material) {
-    const boulder = BABYLON.MeshBuilder.CreateSphere(name, {
-        diameter: scale,
-        segments: 8,
-    }, scene);
-    boulder.position.set(x, scale * 0.28, z);
-    boulder.scaling.set(1.25, 0.52, 0.86);
-    boulder.rotation.y = seededRange(scale * 1000, 0, Math.PI);
-    boulder.material = material;
-    boulder.checkCollisions = true;
-    boulder.size = {
-        width: scale * 1.25,
-        depth: scale * 0.86,
-        height: scale * 0.56,
-    };
-    return boulder;
 }
 
 function addFlatBox(scene, name, size, position, rotationY, material) {
@@ -1679,6 +1708,7 @@ function createRiparianBarkMaterial(scene, name, texture) {
     material.diffuseTexture = texture;
     material.diffuseColor = new BABYLON.Color3(1, 1, 1);
     material.specularColor = new BABYLON.Color3(0.025, 0.025, 0.025);
+    material.freeze();
     return material;
 }
 
@@ -1696,6 +1726,7 @@ function createRiparianFoliageMaterial(scene, name, texture) {
         material.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST;
         material.alphaCutOff = 0.3;
     }
+    material.freeze();
     return material;
 }
 
