@@ -84,6 +84,17 @@ export function createNpcSystem({ scene, collisionWorld, playerController, audio
             boss: Boolean(guard.boss),
             modelFactory: createMafiaHumanoid,
         })),
+        createNpc(scene, {
+            name: "npcDrone",
+            position: [30, 6.4, 5],
+            rotation: 0,
+            health: 60,
+            healthBarY: 1.25,
+            targetYOffset: 0,
+            collisionRadius: 0.9,
+            behavior: "drone",
+            modelFactory: createDrone,
+        }),
     ];
 
     const observer = scene.onBeforeRenderObservable.add(() => {
@@ -197,6 +208,11 @@ function createNpc(scene, spec) {
             burstCooldown: 0,
         },
         alerted: false,
+        droneState: {
+            time: Math.random() * Math.PI * 2,
+            crashed: false,
+            respawnTimer: 0,
+        },
         homePosition: proxy.position.clone(),
         homeRotation: proxy.rotation.y,
         collisionRadius: spec.collisionRadius ?? NPC_COLLISION_RADIUS,
@@ -324,6 +340,53 @@ function createMafiaHumanoid(scene, parent, spec) {
     model.holdRifle = true;
     model.weapon = rifle;
     return model;
+}
+
+function createDrone(scene, parent, spec) {
+    const dark = makeMaterial(scene, `${spec.name}Body`, 0.09, 0.105, 0.12);
+    const mid = makeMaterial(scene, `${spec.name}Frame`, 0.22, 0.25, 0.27);
+    const rotorMat = makeMaterial(scene, `${spec.name}Rotor`, 0.035, 0.038, 0.04);
+    const accent = makeMaterial(scene, `${spec.name}Accent`, 0.72, 0.11, 0.07);
+    const lens = makeMaterial(scene, `${spec.name}Lens`, 0.12, 0.45, 0.55);
+    lens.emissiveColor = new BABYLON.Color3(0.12, 0.42, 0.5);
+    accent.emissiveColor = new BABYLON.Color3(0.42, 0.04, 0.02);
+
+    const root = new BABYLON.TransformNode(`${spec.name}DroneRoot`, scene);
+    root.parent = parent;
+    root.position.y = 0;
+
+    addBodyBox(scene, root, `${spec.name}Body`, { width: 0.82, height: 0.26, depth: 0.95 }, [0, 0, 0], dark);
+    addBodyBox(scene, root, `${spec.name}TopShell`, { width: 0.58, height: 0.16, depth: 0.66 }, [0, 0.19, -0.06], mid);
+    addBodyBox(scene, root, `${spec.name}Front`, { width: 0.36, height: 0.2, depth: 0.22 }, [0, -0.02, 0.52], accent);
+    addBodyBox(scene, root, `${spec.name}CameraHousing`, { width: 0.2, height: 0.2, depth: 0.15 }, [0, -0.2, 0.44], dark);
+    addBodyBox(scene, root, `${spec.name}CameraLens`, { width: 0.13, height: 0.13, depth: 0.06 }, [0, -0.2, 0.53], lens);
+    addBodyBox(scene, root, `${spec.name}Antenna`, { width: 0.035, height: 0.46, depth: 0.035 }, [-0.26, 0.42, -0.3], mid);
+    addBodyBox(scene, root, `${spec.name}AntennaTip`, { width: 0.07, height: 0.07, depth: 0.07 }, [-0.26, 0.66, -0.3], accent);
+
+    const rotors = [];
+    for (const [sx, sz] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) {
+        const arm = addBodyBox(scene, root, `${spec.name}Arm`, { width: 0.78, height: 0.09, depth: 0.1 }, [sx * 0.58, 0.04, sz * 0.58], mid);
+        arm.rotation.y = Math.atan2(sz, sx) * 0.36;
+        const motor = BABYLON.MeshBuilder.CreateCylinder(`${spec.name}Motor`, { diameter: 0.2, height: 0.24, tessellation: 10 }, scene);
+        motor.parent = root;
+        motor.position.set(sx * 0.92, 0.16, sz * 0.92);
+        motor.material = dark;
+        const rotorRoot = new BABYLON.TransformNode(`${spec.name}Rotor`, scene);
+        rotorRoot.parent = root;
+        rotorRoot.position.set(sx * 0.92, 0.31, sz * 0.92);
+        addBodyBox(scene, rotorRoot, `${spec.name}RotorBladeA`, { width: 1.05, height: 0.025, depth: 0.09 }, [0, 0, 0], rotorMat);
+        addBodyBox(scene, rotorRoot, `${spec.name}RotorBladeB`, { width: 0.09, height: 0.025, depth: 1.05 }, [0, 0, 0], rotorMat);
+        rotors.push(rotorRoot);
+    }
+
+    for (const side of [-1, 1]) {
+        addBodyBox(scene, root, `${spec.name}Skid`, { width: 0.08, height: 0.06, depth: 0.9 }, [side * 0.34, -0.3, 0], mid);
+        addBodyBox(scene, root, `${spec.name}SkidLegFront`, { width: 0.06, height: 0.22, depth: 0.06 }, [side * 0.34, -0.2, 0.34], mid);
+        addBodyBox(scene, root, `${spec.name}SkidLegRear`, { width: 0.06, height: 0.22, depth: 0.06 }, [side * 0.34, -0.2, -0.34], mid);
+    }
+    root.scaling.setAll(1.2);
+
+    return { root, rotors };
 }
 
 function createMountedOfficer(scene, parent, spec) {
@@ -478,6 +541,10 @@ function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSecond
     }
 
     if (npc.defeated) {
+        if (npc.behavior === "drone") {
+            updateDefeatedDrone(npc, deltaSeconds);
+            return;
+        }
         integrateNpcVelocity(npc, collisionWorld, deltaSeconds, DEFEATED_DRAG);
         if (npc.mountable) {
             npc.model.riderRoot?.setEnabled(false);
@@ -495,6 +562,12 @@ function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSecond
         integrateNpcVelocity(npc, collisionWorld, deltaSeconds, KNOCKBACK_DRAG);
         npc.walkTime += deltaSeconds * WALK_CYCLE_SPEED;
         animateHumanoid(npc.model, npc.walkTime, 0.15);
+        updateHealthBar(npc);
+        return;
+    }
+
+    if (npc.behavior === "drone") {
+        updateDroneNpc(npc, deltaSeconds, terrain);
         updateHealthBar(npc);
         return;
     }
@@ -614,6 +687,88 @@ function updateChargingNpc(npc, collisionWorld, playerController, deltaSeconds) 
     return false;
 }
 
+
+function updateDroneNpc(npc, deltaSeconds, terrain = null) {
+    const dt = Math.min(deltaSeconds, 0.05);
+    const state = npc.droneState;
+    state.time += dt * 0.26;
+
+    const centerX = 8;
+    const centerZ = 5;
+    const radiusX = 26;
+    const radiusZ = 21;
+    const x = centerX + Math.cos(state.time) * radiusX;
+    const z = centerZ + Math.sin(state.time) * radiusZ;
+    const nextX = centerX + Math.cos(state.time + 0.04) * radiusX;
+    const nextZ = centerZ + Math.sin(state.time + 0.04) * radiusZ;
+    const ground = terrain?.getHeightAt(x, z) ?? 0;
+    const altitude = ground + 3.4 + Math.sin(state.time * 3.3) * 0.3;
+
+    npc.proxy.position.set(x, altitude, z);
+    npc.proxy.rotation.y = Math.atan2(nextX - x, nextZ - z);
+    npc.origin.copyFrom(npc.proxy.position);
+    npc.model.root.rotation.x = Math.sin(state.time * 2.1) * 0.045;
+    npc.model.root.rotation.z = -0.14;
+
+    for (let i = 0; i < (npc.model.rotors?.length ?? 0); i += 1) {
+        npc.model.rotors[i].rotation.y += dt * (i % 2 === 0 ? 42 : -42);
+    }
+}
+
+function updateDefeatedDrone(npc, deltaSeconds) {
+    const dt = Math.min(deltaSeconds, 0.05);
+    const state = npc.droneState;
+    if (!state.crashed) {
+        npc.proxy.position.y = Math.max(0.45, npc.proxy.position.y - dt * 7.5);
+        npc.model.root.rotation.z += dt * 7.5;
+        npc.model.root.rotation.x += dt * 4.2;
+        for (const rotor of npc.model.rotors ?? []) {
+            rotor.rotation.y += dt * 6;
+        }
+        if (npc.proxy.position.y <= 0.5) {
+            state.crashed = true;
+            state.respawnTimer = 7;
+            createDroneBurst(npc.proxy.getScene(), npc.proxy.position);
+        }
+        return;
+    }
+
+    state.respawnTimer -= dt;
+    if (state.respawnTimer > 0) {
+        return;
+    }
+
+    npc.defeated = false;
+    npc.health = npc.maxHealth;
+    npc.healthBar.root.setEnabled(false);
+    npc.model.root.rotation.x = 0;
+    npc.model.root.rotation.z = 0;
+    state.crashed = false;
+    state.respawnTimer = 0;
+    state.time = Math.random() * Math.PI * 2;
+    npc.proxy.position.y = 3.4;
+}
+
+function createDroneBurst(scene, position) {
+    const material = new BABYLON.StandardMaterial("droneBurstMaterial", scene);
+    material.emissiveColor = new BABYLON.Color3(1, 0.5, 0.12);
+    material.diffuseColor = material.emissiveColor;
+    const flash = BABYLON.MeshBuilder.CreateSphere("droneBurstFlash", { diameter: 1.2, segments: 10 }, scene);
+    flash.position.copyFrom(position);
+    flash.position.y = 0.7;
+    flash.material = material;
+    const start = performance.now();
+    const observer = scene.onBeforeRenderObservable.add(() => {
+        const t = (performance.now() - start) / 320;
+        flash.scaling.setAll(1 + t * 2.6);
+        flash.visibility = Math.max(0, 1 - t);
+        if (t >= 1) {
+            scene.onBeforeRenderObservable.remove(observer);
+            flash.dispose();
+            material.dispose();
+        }
+    });
+}
 
 function alertMafia(sourceNpc, npcs, radius = 18) {
     for (const npc of npcs) {
