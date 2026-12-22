@@ -1,5 +1,6 @@
 import { GAMEPAD_BUTTONS, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
 import { createMafiaPickupMesh, MAFIA_TRUCKS } from "./mafia.js";
+import { mergeLocalChildrenByMaterial } from "./merge.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
 const WORLD_LIMIT = 86;
@@ -439,6 +440,21 @@ function createVehicleMesh(scene) {
     }
 
     const damageMarks = createDamageMarks(scene, root, dentMaterial);
+
+    const dynamicMeshes = new Set(damageMarks);
+    for (const wheel of wheels) {
+        for (const child of wheel.root.getChildMeshes()) {
+            dynamicMeshes.add(child);
+        }
+    }
+    for (const child of drumSpin.getChildMeshes()) {
+        dynamicMeshes.add(child);
+    }
+    mergeLocalChildrenByMaterial(
+        root,
+        root.getChildMeshes().filter((child) => !dynamicMeshes.has(child)),
+        "cementTruck",
+    );
 
     root.metadata = {
         wheels,

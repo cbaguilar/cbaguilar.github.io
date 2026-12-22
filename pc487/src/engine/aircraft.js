@@ -5,6 +5,7 @@ import {
     getGamepadTrigger,
     isGamepadButtonDown,
 } from "./gamepad.js";
+import { mergeLocalChildrenByMaterial } from "./merge.js";
 import { getMobileMoveInput, resetMobileMoveInput } from "./mobileInput.js";
 
 const ENTER_DISTANCE = 9;
@@ -183,6 +184,7 @@ function createJet(scene) {
         wheel.position.set(x, -1.48, z);
         wheel.material = dark;
     }
+    mergeLocalChildrenByMaterial(root, root.getChildMeshes(), "fighterJet");
     return root;
 }
 

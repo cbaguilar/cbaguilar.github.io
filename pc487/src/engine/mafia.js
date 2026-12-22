@@ -1,3 +1,5 @@
+import { mergeLocalChildrenByMaterial } from "./merge.js";
+
 export const MAFIA_CAMP = {
     minX: 65,
     maxX: 88,
@@ -58,6 +60,7 @@ export function createAk47Mesh(scene, namePrefix = "ak47") {
     addPart("FrontSightPost", { width: 0.025, height: 0.12, depth: 0.025 }, [0, 0.33, 1.25], steel);
     addPart("RearSight", { width: 0.09, height: 0.1, depth: 0.12 }, [0, 0.24, 0.08], steel);
     addPart("MuzzleBrake", { width: 0.075, height: 0.075, depth: 0.19 }, [0, 0.09, 1.62], steel);
+    mergeLocalChildrenByMaterial(root, root.getChildMeshes(), namePrefix);
     return root;
 }
 
@@ -184,6 +187,18 @@ export function createMafiaPickupMesh(scene, spec, index) {
     exhaust.rotation.x = Math.PI / 2;
     exhaust.material = mats.chrome;
     addPart("Antenna", { width: 0.025, height: 1.2, depth: 0.025 }, [1.25, 3.35, 0.1], mats.darkTrim);
+
+    const dynamicMeshes = new Set();
+    for (const wheel of wheels) {
+        for (const child of wheel.root.getChildMeshes()) {
+            dynamicMeshes.add(child);
+        }
+    }
+    mergeLocalChildrenByMaterial(
+        root,
+        root.getChildMeshes().filter((child) => !dynamicMeshes.has(child)),
+        prefix,
+    );
 
     root.metadata = {
         wheels,

@@ -15,6 +15,7 @@ import {
 import { createGui2d } from "./gui2d.js";
 import { createItemSystem } from "./items.js";
 import { isMafiaCampArea } from "./mafia.js";
+import { mergeWorldMeshesByMaterial } from "./merge.js";
 import { createNpcSystem } from "./npcs.js";
 import { createPlayerController } from "./player.js";
 import { createVehicleFleet } from "./vehicle.js";
@@ -934,6 +935,7 @@ function createInteractionController(sceneState) {
 }
 
 function createMilitaryBase(scene) {
+    const sceneStateMeshBaseline = new Set(scene.meshes);
     const blockers = [];
     const runway = makeMaterial(scene, "baseRunway", 0.19, 0.21, 0.2);
     const apron = makeMaterial(scene, "baseApron", 0.27, 0.28, 0.25);
@@ -997,6 +999,10 @@ function createMilitaryBase(scene) {
     addBaseBox(scene, "baseFuelStore", { width: 5, height: 2.2, depth: 3 }, [77, 1.1, -72], olive);
     blockers.push(createBaseCollider(scene, "fuelStoreCollision", [77, 0, -72], { width: 5, height: 2.2, depth: 3 }));
     addBaseBox(scene, "baseFuelStripe", { width: 5.1, height: 0.18, depth: 0.16 }, [77, 1.2, -70.42], yellow);
+
+    const colliderSet = new Set(blockers);
+    const visualMeshes = scene.meshes.filter((mesh) => !sceneStateMeshBaseline.has(mesh) && !colliderSet.has(mesh));
+    mergeWorldMeshesByMaterial(visualMeshes, "militaryBase");
 
     return blockers;
 }
@@ -1090,7 +1096,7 @@ function createRiverCorridor(scene) {
     pieces.push(addFlatBox(scene, "overworldRoad", { width: 48, depth: 9 }, [70, 0.08, 20], BABYLON.Tools.ToRadians(18), roadMaterial));
     pieces.push(addFlatBox(scene, "cityThresholdRoad", { width: 36, depth: 7 }, [82, 0.085, 32], BABYLON.Tools.ToRadians(44), roadMaterial));
 
-    return pieces;
+    return mergeWorldMeshesByMaterial(pieces, "riverCorridor");
 }
 
 function createRiparianVegetation(scene, terrain) {
@@ -1175,6 +1181,7 @@ function createRiparianVegetation(scene, terrain) {
         }));
     }
 
+    const shrubRoots = [];
     for (let i = 0; i < 24; i += 1) {
         const x = seededRange(i + 400, -88, 88);
         const z = riverZ(x) + seededRange(i + 500, -42, 42);
@@ -1196,6 +1203,20 @@ function createRiparianVegetation(scene, terrain) {
             material: nearWater ? reedMaterial : scrubMaterial,
         });
         freezeStaticNode(shrub);
+        shrubRoots.push(shrub);
+    }
+
+    const vegetationVisuals = [];
+    for (const root of blockers) {
+        vegetationVisuals.push(...root.getChildMeshes());
+    }
+    for (const shrub of shrubRoots) {
+        vegetationVisuals.push(...shrub.getChildMeshes());
+    }
+    mergeWorldMeshesByMaterial(vegetationVisuals, "riparian");
+    for (const root of blockers) {
+        root.computeWorldMatrix(true);
+        root.freezeWorldMatrix?.();
     }
 
     return blockers;

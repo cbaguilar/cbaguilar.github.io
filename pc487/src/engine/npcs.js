@@ -1,5 +1,6 @@
 import { getGamepadMoveInput } from "./gamepad.js";
 import { createAk47Mesh, MAFIA_GUARDS } from "./mafia.js";
+import { mergeLocalChildrenByMaterial } from "./merge.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 
 const NPC_HEIGHT = 2;
@@ -384,6 +385,17 @@ function createDrone(scene, parent, spec) {
         addBodyBox(scene, root, `${spec.name}SkidLegFront`, { width: 0.06, height: 0.22, depth: 0.06 }, [side * 0.34, -0.2, 0.34], mid);
         addBodyBox(scene, root, `${spec.name}SkidLegRear`, { width: 0.06, height: 0.22, depth: 0.06 }, [side * 0.34, -0.2, -0.34], mid);
     }
+    const dynamicMeshes = new Set();
+    for (const rotor of rotors) {
+        for (const child of rotor.getChildMeshes()) {
+            dynamicMeshes.add(child);
+        }
+    }
+    mergeLocalChildrenByMaterial(
+        root,
+        root.getChildMeshes().filter((child) => !dynamicMeshes.has(child)),
+        spec.name,
+    );
     root.scaling.setAll(1.2);
 
     return { root, rotors };
