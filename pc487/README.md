@@ -59,6 +59,8 @@ Plug in or pair a DualShock 4 (or any gamepad with the standard mapping) and pre
 - D-pad up/down: pitch up or down while flying.
 - Options: advance dialogue.
 
+The **Jurupa Mammoth** — a big rusted sheet-steel mammoth sculpture with raised trunk and sweeping tusks — stands on a dry golden hilltop west of the starting wash, overlooking the river and city (it shows up as a copper diamond on the radar).
+
 A patrol drone circles low over the wash/river corridor at roughly roof height. It can be shot down with any firearm (it respawns after a few seconds).
 
 The airbase and parked jet are in the northeast part of the map, beyond the truck. The jet is an arcade flight prototype: it can take off, climb, bank-turn, dive, and land, and exiting returns the player to the runway.

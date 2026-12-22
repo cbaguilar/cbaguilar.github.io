@@ -303,6 +303,21 @@ function drawRadar(ctx, sceneState, width, height) {
         }
     }
 
+    const mammoth = sceneState.mammoth?.root;
+    if (mammoth) {
+        const point = worldToRadar(mammoth.position.x, mammoth.position.z);
+        if (Math.hypot(point.x - cx, point.y - cy) <= RADAR_RADIUS - 4) {
+            ctx.fillStyle = "rgb(214 132 66 / 95%)";
+            ctx.beginPath();
+            ctx.moveTo(point.x, point.y - 4.5);
+            ctx.lineTo(point.x + 4, point.y);
+            ctx.lineTo(point.x, point.y + 4.5);
+            ctx.lineTo(point.x - 4, point.y);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
+
     // Player arrow at center.
     const yaw = player.rotation.y;
     const fx = Math.sin(yaw);

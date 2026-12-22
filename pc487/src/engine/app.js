@@ -74,6 +74,7 @@ const CAMERA_MODES = {
         screenOffsetX: -0.85,
     },
 };
+const MAMMOTH_POSITION = { x: -45, z: 27 };
 let promptHoldUntil = 0;
 
 export function createPc487App({ canvas }) {
@@ -259,6 +260,7 @@ function createScene(engine, canvas) {
         cameraRegionController: null,
         collisionWorld: null,
         terrain: null,
+        mammoth: null,
         traversalCourse: null,
         traversalCourseController: null,
         gui2d: null,
@@ -269,9 +271,11 @@ function createScene(engine, canvas) {
 
     sceneState.terrain = createTerrain(scene);
     sceneState.roads = createRiverCorridor(scene);
+    sceneState.mammoth = createJurupaMammoth(scene, sceneState.terrain);
     sceneState.buildings = [
         ...createRiparianVegetation(scene, sceneState.terrain),
         ...createMilitaryBase(scene),
+        ...sceneState.mammoth.blockers,
     ];
     sceneState.traversalCourse = createTraversalCourse(scene);
     sceneState.collisionWorld = createCollisionWorld(sceneState.buildings);
@@ -1017,6 +1021,10 @@ function isMilitaryBaseArea(x, z) {
     return x > 49 && x < 89 && z > -88 && z < -27;
 }
 
+function isMammothArea(x, z) {
+    return Math.hypot(x - MAMMOTH_POSITION.x, z - MAMMOTH_POSITION.z) < 10;
+}
+
 function isStartingClearing(x, z) {
     return x > -28 && x < 27 && z > -26 && z < 32;
 }
@@ -1120,6 +1128,7 @@ function createRiparianVegetation(scene, terrain) {
             || (x > -26 && x < 62 && z > -28 && z < 32)
             || isMilitaryBaseArea(x, z)
             || isMafiaCampArea(x, z)
+            || isMammothArea(x, z)
             || Math.hypot(x - 72, z - 23) < 7
         ) {
             continue;
@@ -1149,7 +1158,7 @@ function createRiparianVegetation(scene, terrain) {
         { x: 64, offset: 31, height: 15.2, canopy: 6.1 },
     ].entries()) {
         const z = riverZ(spot.x) + spot.offset;
-        if (isMilitaryBaseArea(spot.x, z) || isMafiaCampArea(spot.x, z)) {
+        if (isMilitaryBaseArea(spot.x, z) || isMafiaCampArea(spot.x, z) || isMammothArea(spot.x, z)) {
             continue;
         }
         blockers.push(createTree(scene, {
@@ -1174,6 +1183,7 @@ function createRiparianVegetation(scene, terrain) {
             || isStartingClearing(x, z)
             || isMilitaryBaseArea(x, z)
             || isMafiaCampArea(x, z)
+            || isMammothArea(x, z)
             || Math.hypot(x - 72, z - 23) < 6
         ) continue;
         const nearWater = Math.abs(z - riverZ(x)) < 16;
@@ -1189,6 +1199,229 @@ function createRiparianVegetation(scene, terrain) {
     }
 
     return blockers;
+}
+
+function createJurupaMammoth(scene, terrain) {
+    const root = new BABYLON.TransformNode("jurupaMammoth", scene);
+    root.position.set(
+        MAMMOTH_POSITION.x,
+        terrain?.getHeightAt(MAMMOTH_POSITION.x, MAMMOTH_POSITION.z) ?? 0,
+        MAMMOTH_POSITION.z,
+    );
+    root.rotation.y = 2.42;
+
+    const rustTexture = createRustMetalTexture(scene, "mammothRustTexture");
+    const rust = makeRustMaterial(scene, "mammothRustSteel", rustTexture, 1, 1, 1, 0.12);
+    const rustLight = makeRustMaterial(scene, "mammothLightRust", rustTexture, 1.16, 1.05, 0.92, 0.16);
+    const rustDark = makeRustMaterial(scene, "mammothDarkRust", rustTexture, 0.72, 0.62, 0.55, 0.08);
+    const seam = makeMaterial(scene, "mammothSeams", 0.14, 0.075, 0.04);
+    const vent = makeMaterial(scene, "mammothVents", 0.025, 0.02, 0.018);
+
+    const addPart = (name, size, position, material, rotation = null) => {
+        const mesh = BABYLON.MeshBuilder.CreateBox(name, size, scene);
+        mesh.parent = root;
+        mesh.position.set(position[0], position[1], position[2]);
+        mesh.material = material;
+        if (rotation) {
+            mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+        }
+        mesh.isPickable = false;
+        return mesh;
+    };
+
+    const addEllipsoid = (name, scaling, position, material, segments = 10) => {
+        const mesh = BABYLON.MeshBuilder.CreateSphere(name, { diameter: 2, segments }, scene);
+        mesh.parent = root;
+        mesh.position.set(position[0], position[1], position[2]);
+        mesh.scaling.set(scaling[0], scaling[1], scaling[2]);
+        mesh.material = material;
+        mesh.isPickable = false;
+        return mesh;
+    };
+
+    const addSegment = (name, from, to, height, width, material) => {
+        const start = new BABYLON.Vector3(from[0], from[1], from[2]);
+        const end = new BABYLON.Vector3(to[0], to[1], to[2]);
+        const direction = end.subtract(start);
+        const length = direction.length();
+        const mesh = BABYLON.MeshBuilder.CreateBox(name, { width, height, depth: length * 1.08 }, scene);
+        mesh.parent = root;
+        mesh.position.copyFrom(start.add(end).scale(0.5));
+        const unit = direction.normalize();
+        const forward = BABYLON.Axis.Z;
+        const dot = clamp(BABYLON.Vector3.Dot(forward, unit), -1, 1);
+        if (dot > 0.9999) {
+            mesh.rotationQuaternion = BABYLON.Quaternion.Identity();
+        } else if (dot < -0.9999) {
+            mesh.rotationQuaternion = BABYLON.Quaternion.RotationAxis(BABYLON.Axis.X, Math.PI);
+        } else {
+            const axis = BABYLON.Vector3.Cross(forward, unit).normalize();
+            mesh.rotationQuaternion = BABYLON.Quaternion.RotationAxis(axis, Math.acos(dot));
+        }
+        mesh.material = material;
+        mesh.isPickable = false;
+        return mesh;
+    };
+
+    // Heavy body, shoulder hump and rump.
+    addEllipsoid("mammothBody", [1.45, 1.4, 2.55], [0, 3.2, -0.1], rust, 12);
+    addEllipsoid("mammothBelly", [1.28, 0.78, 2.0], [0, 2.35, -0.15], rustDark, 10);
+    addEllipsoid("mammothShoulder", [1.32, 1.28, 1.35], [0, 4.05, 1.0], rust, 10);
+    addEllipsoid("mammothRump", [1.3, 1.33, 1.35], [0, 3.08, -1.95], rust, 10);
+    addEllipsoid("mammothChest", [1.22, 1.3, 1.1], [0, 3.35, 1.85], rust, 10);
+
+    // Subtle sheet-metal seam bands hugging the widest part of the torso.
+    for (const side of [-1, 1]) {
+        addPart("mammothSeamMid", { width: 0.045, height: 0.08, depth: 2.4 }, [side * 1.43, 3.15, -0.15], seam);
+        addPart("mammothSeamFront", { width: 0.045, height: 1.45, depth: 0.07 }, [side * 1.14, 3.3, 1.62], seam);
+        addPart("mammothSeamRear", { width: 0.045, height: 1.35, depth: 0.07 }, [side * 1.14, 3.2, -1.75], seam);
+    }
+
+    // Dark rectangular panel cutouts on the upper back.
+    addPart("mammothBackVentA", { width: 0.44, height: 0.07, depth: 0.32 }, [-0.45, 5.14, 0.62], vent, [BABYLON.Tools.ToRadians(-12), 0, 0]);
+    addPart("mammothBackVentB", { width: 0.36, height: 0.07, depth: 0.28 }, [0.48, 4.98, 1.0], vent, [BABYLON.Tools.ToRadians(-10), 0, 0]);
+    addPart("mammothBackVentC", { width: 0.32, height: 0.07, depth: 0.24 }, [0.2, 4.56, -1.55], vent, [BABYLON.Tools.ToRadians(10), 0, 0]);
+
+    // Four pillar legs with plates and feet.
+    for (const [side, z, label] of [[-1, 1.55, "FrontL"], [1, 1.55, "FrontR"], [-1, -1.65, "RearL"], [1, -1.65, "RearR"]]) {
+        const x = side * 0.98;
+        addPart(`mammothLeg${label}Upper`, { width: 1.02, height: 1.4, depth: 1.08 }, [x, 1.42, z], rust);
+        addPart(`mammothLeg${label}Lower`, { width: 0.9, height: 1.35, depth: 0.96 }, [x, 0.72, z], rustDark);
+        addPart(`mammothLeg${label}Foot`, { width: 1.12, height: 0.32, depth: 1.28 }, [x, 0.16, z + 0.06], rustLight);
+        addPart(`mammothLeg${label}Seam`, { width: 0.96, height: 0.08, depth: 1.02 }, [x, 0.78, z], seam);
+        addPart(`mammothLeg${label}Plate`, { width: 0.08, height: 0.8, depth: 0.7 }, [x + side * 0.5, 1.45, z], rustLight);
+    }
+
+    // Head, forehead dome and big plate ears.
+    addEllipsoid("mammothHead", [1.12, 1.15, 1.18], [0, 3.88, 3.18], rust, 10);
+    addEllipsoid("mammothForehead", [0.76, 0.96, 0.72], [0, 4.92, 2.95], rust, 10);
+    addPart("mammothJaw", { width: 1.5, height: 0.95, depth: 1.25 }, [0, 3.18, 3.35], rustDark);
+    addPart("mammothHeadPlate", { width: 1.45, height: 0.12, depth: 1.05 }, [0, 5.78, 2.85], rust);
+    addPart("mammothTeeth", { width: 0.95, height: 0.22, depth: 0.5 }, [0, 2.83, 3.75], seam);
+    for (const side of [-1, 1]) {
+        addPart("mammothEar", { width: 0.24, height: 1.78, depth: 1.38 }, [side * 1.34, 4.08, 2.72], rust, [0, side * 0.22, side * -0.16]);
+        addPart("mammothEarEdge", { width: 0.08, height: 1.5, depth: 0.16 }, [side * 1.48, 4.05, 2.02], seam, [0, side * 0.22, side * -0.16]);
+        addPart("mammothEarInner", { width: 0.06, height: 1.25, depth: 0.95 }, [side * 1.49, 4.05, 2.8], rustDark, [0, side * 0.22, side * -0.16]);
+    }
+
+    // Raised trunk in a segmented curve.
+    const trunkPoints = [
+        [0, 3.35, 3.85],
+        [0, 3.28, 4.5],
+        [0, 3.45, 5.02],
+        [0, 3.95, 5.3],
+        [0, 4.65, 5.38],
+        [0, 5.35, 5.2],
+        [0, 5.88, 4.98],
+        [0, 6.25, 5.08],
+        [0, 6.48, 5.32],
+    ];
+    const trunkThickness = [0.95, 0.88, 0.78, 0.68, 0.58, 0.48, 0.4, 0.32];
+    for (let i = 0; i < trunkPoints.length - 1; i += 1) {
+        const thick = trunkThickness[i];
+        addSegment(`mammothTrunk${i}`, trunkPoints[i], trunkPoints[i + 1], thick, thick, i % 2 === 0 ? rust : rustDark);
+    }
+    addPart("mammothTrunkTip", { width: 0.36, height: 0.34, depth: 0.42 }, [0, 6.55, 5.4], rustLight);
+
+    // Long sweeping tusks curving up and inward.
+    for (const side of [-1, 1]) {
+        const s = side;
+        const points = [
+            [s * 0.72, 3.3, 3.55],
+            [s * 1.0, 3.15, 4.35],
+            [s * 1.12, 3.12, 5.08],
+            [s * 1.0, 3.28, 5.72],
+            [s * 0.76, 3.68, 6.18],
+            [s * 0.46, 4.18, 6.42],
+        ];
+        const thickness = [0.5, 0.44, 0.37, 0.29, 0.2];
+        for (let i = 0; i < points.length - 1; i += 1) {
+            addSegment(`mammothTusk${side}_${i}`, points[i], points[i + 1], thickness[i], thickness[i], rustLight);
+        }
+    }
+
+    // Tail with a dark tuft.
+    addSegment("mammothTail0", [0, 3.35, -2.92], [0, 2.85, -3.42], 0.28, 0.26, rustDark);
+    addSegment("mammothTail1", [0, 2.85, -3.42], [0, 2.12, -3.62], 0.21, 0.2, rustDark);
+    addSegment("mammothTail2", [0, 2.12, -3.62], [0, 1.55, -3.6], 0.15, 0.14, seam);
+    addPart("mammothTailTuft", { width: 0.22, height: 0.42, depth: 0.24 }, [0, 1.33, -3.58], rustDark);
+
+    root.size = {
+        width: 3.2,
+        depth: 5.8,
+        height: 5.0,
+    };
+    freezeStaticNode(root);
+    return { root, blockers: [root] };
+}
+
+function createRustMetalTexture(scene, name) {
+    const size = 256;
+    const texture = new BABYLON.DynamicTexture(name, { width: size, height: size }, scene, true);
+    const context = texture.getContext();
+    const gradient = context.createLinearGradient(0, 0, size, size);
+    gradient.addColorStop(0, "#9a522c");
+    gradient.addColorStop(0.45, "#7e3f21");
+    gradient.addColorStop(1, "#a35a32");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, size, size);
+
+    let seed = 1337;
+    const random = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+    };
+
+    for (let i = 0; i < 180; i += 1) {
+        const x = random() * size;
+        const y = random() * size;
+        const radius = 4 + random() * 22;
+        const tone = random();
+        context.fillStyle = tone < 0.35
+            ? "rgba(82, 38, 18, 0.28)"
+            : tone < 0.7
+                ? "rgba(196, 112, 58, 0.24)"
+                : "rgba(120, 58, 26, 0.22)";
+        context.beginPath();
+        context.ellipse(x, y, radius, radius * (0.4 + random() * 0.7), random() * Math.PI, 0, Math.PI * 2);
+        context.fill();
+    }
+
+    context.strokeStyle = "rgba(48, 22, 10, 0.42)";
+    context.lineWidth = 2;
+    for (let i = 0; i < 8; i += 1) {
+        const x = 16 + i * 32 + random() * 8;
+        context.beginPath();
+        context.moveTo(x, 0);
+        context.lineTo(x + (random() - 0.5) * 8, size);
+        context.stroke();
+    }
+    for (let i = 0; i < 8; i += 1) {
+        const y = 20 + i * 31 + random() * 8;
+        context.beginPath();
+        context.moveTo(0, y);
+        context.lineTo(size, y + (random() - 0.5) * 6);
+        context.stroke();
+    }
+    context.fillStyle = "rgba(44, 20, 10, 0.55)";
+    for (let i = 0; i < 70; i += 1) {
+        context.beginPath();
+        context.arc(random() * size, random() * size, 1.2 + random() * 1.2, 0, Math.PI * 2);
+        context.fill();
+    }
+    texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
+    texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+    texture.update();
+    return texture;
+}
+
+function makeRustMaterial(scene, name, texture, r, g, b, specular) {
+    const material = new BABYLON.StandardMaterial(name, scene);
+    material.diffuseTexture = texture;
+    material.diffuseColor = new BABYLON.Color3(r, g, b);
+    material.specularColor = new BABYLON.Color3(specular, specular, specular);
+    material.freeze();
+    return material;
 }
 
 function createTraversalCourse(scene) {

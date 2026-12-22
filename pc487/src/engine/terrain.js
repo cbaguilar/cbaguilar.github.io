@@ -6,6 +6,7 @@ const CHUNK_SUBDIVISIONS = 64;
 const FLOOR_HALF_WIDTH = 20;
 const BANK_WIDTH = 6;
 const BANK_HEIGHT = 8.5;
+const MAMMOTH_HILL = { x: -45, z: 27, radius: 14.5, height: 7.2 };
 
 /**
  * Center line of the Santa Ana wash. Kept in sync with the river corridor meshes.
@@ -95,9 +96,19 @@ export function terrainHeightAt(x, z) {
 
     const wall = bankProfile(lateral, floorWidth, bankWidth);
     const plateau = Math.max(0, rollingNoise(x, z)) * 1.7 + Math.max(0, rollingNoise(x * 2.7, z * 2.7)) * 0.35;
-    const height = wall * (bankHeight + plateau);
+    const height = wall * (bankHeight + plateau) + mammothHillHeight(x, z);
 
     return height * (1 - flattenMaskAt(x, z));
+}
+
+function mammothHillHeight(x, z) {
+    const distance = Math.hypot(x - MAMMOTH_HILL.x, z - MAMMOTH_HILL.z);
+    if (distance >= MAMMOTH_HILL.radius) {
+        return 0;
+    }
+    const t = 1 - distance / MAMMOTH_HILL.radius;
+    const smooth = t * t * (3 - 2 * t);
+    return smooth * MAMMOTH_HILL.height;
 }
 
 function bankProfile(lateral, floorWidth, bankWidth) {
@@ -159,6 +170,15 @@ function terrainColorAt(x, z) {
     lerpColorInPlace(color, rockLight, rock * 0.55);
     lerpColorInPlace(color, rockDark, rock * 0.35 * strata);
     lerpColorInPlace(color, sage, plateau * 0.85);
+
+    const hill = mammothHillHeight(x, z);
+    if (hill > 0.2) {
+        const hillBlend = smoothstep(0.3, 5.2, hill);
+        const dryGrass = new BABYLON.Color3(0.56, 0.46, 0.27);
+        const hillRock = new BABYLON.Color3(0.5, 0.42, 0.32);
+        lerpColorInPlace(color, dryGrass, hillBlend * 0.8);
+        lerpColorInPlace(color, hillRock, hillBlend * rock * 0.5);
+    }
 
     const jitter = 0.92 + hashNoise(x * 1.7, z * 1.7) * 0.16;
     color.scaleInPlace(jitter);
