@@ -1203,19 +1203,15 @@ function createRiparianVegetation(scene, terrain) {
 
 function createJurupaMammoth(scene, terrain) {
     const root = new BABYLON.TransformNode("jurupaMammoth", scene);
-    root.position.set(
-        MAMMOTH_POSITION.x,
-        terrain?.getHeightAt(MAMMOTH_POSITION.x, MAMMOTH_POSITION.z) ?? 0,
-        MAMMOTH_POSITION.z,
-    );
-    root.rotation.y = 2.42;
 
     const rustTexture = createRustMetalTexture(scene, "mammothRustTexture");
     const rust = makeRustMaterial(scene, "mammothRustSteel", rustTexture, 1, 1, 1, 0.12);
-    const rustLight = makeRustMaterial(scene, "mammothLightRust", rustTexture, 1.16, 1.05, 0.92, 0.16);
-    const rustDark = makeRustMaterial(scene, "mammothDarkRust", rustTexture, 0.72, 0.62, 0.55, 0.08);
-    const seam = makeMaterial(scene, "mammothSeams", 0.14, 0.075, 0.04);
-    const vent = makeMaterial(scene, "mammothVents", 0.025, 0.02, 0.018);
+    const rustDark = makeRustMaterial(scene, "mammothDarkRust", rustTexture, 0.76, 0.65, 0.56, 0.08);
+    const trim = makeMaterial(scene, "mammothDarkTrim", 0.075, 0.045, 0.028, 0.06);
+    trim.freeze();
+    const rustLight = rust;
+    const seam = trim;
+    const vent = trim;
 
     const addPart = (name, size, position, material, rotation = null) => {
         const mesh = BABYLON.MeshBuilder.CreateBox(name, size, scene);
@@ -1346,6 +1342,36 @@ function createJurupaMammoth(scene, terrain) {
     addSegment("mammothTail2", [0, 2.12, -3.62], [0, 1.55, -3.6], 0.15, 0.14, seam);
     addPart("mammothTailTuft", { width: 0.22, height: 0.42, depth: 0.24 }, [0, 1.33, -3.58], rustDark);
 
+    // Merge all the polyhedron parts into one mesh per material group (3 total).
+    root.position.set(0, 0, 0);
+    root.rotation.y = 0;
+    root.computeWorldMatrix(true);
+    const groups = new Map();
+    for (const child of root.getChildMeshes()) {
+        child.computeWorldMatrix(true);
+        const material = child.material;
+        if (!groups.has(material)) {
+            groups.set(material, []);
+        }
+        groups.get(material).push(child);
+    }
+    for (const [material, meshes] of groups) {
+        const merged = BABYLON.Mesh.MergeMeshes(meshes, true, true);
+        if (!merged) {
+            continue;
+        }
+        merged.name = `jurupaMammoth_${material?.name ?? "part"}`;
+        merged.parent = root;
+        merged.material = material;
+        merged.isPickable = false;
+    }
+
+    root.position.set(
+        MAMMOTH_POSITION.x,
+        terrain?.getHeightAt(MAMMOTH_POSITION.x, MAMMOTH_POSITION.z) ?? 0,
+        MAMMOTH_POSITION.z,
+    );
+    root.rotation.y = 2.42;
     root.size = {
         width: 3.2,
         depth: 5.8,
