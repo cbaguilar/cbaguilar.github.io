@@ -61,6 +61,8 @@ Plug in or pair a DualShock 4 (or any gamepad with the standard mapping) and pre
 
 The **Jurupa Mammoth** — a big rusted sheet-steel mammoth sculpture with raised trunk and sweeping tusks — stands on a dry golden hilltop west of the starting wash, overlooking the river and city (it shows up as a copper diamond on the radar).
 
+A junky metal shed west of the wash is run by three twitchy guys in cheap suits. Steal loot around the map (copper wire, catalytic converter, laptop, power drill, copper pipe, brass valves) and press `E` at the shed to fence it for cash (shown in the inventory panel). Defeated humanoid NPCs now go limp with procedural ragdoll falls, sliding and limb flailing.
+
 A patrol drone circles low over the wash/river corridor at roughly roof height. It can be shot down with any firearm (it respawns after a few seconds).
 
 The airbase and parked jet are in the northeast part of the map, beyond the truck. The jet is an arcade flight prototype: it can take off, climb, bank-turn, dive, and land, and exiting returns the player to the runway.

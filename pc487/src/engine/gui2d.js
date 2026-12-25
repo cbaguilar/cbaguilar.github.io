@@ -318,6 +318,17 @@ function drawRadar(ctx, sceneState, width, height) {
         }
     }
 
+    const shed = sceneState.tweakerShed?.root;
+    if (shed) {
+        const point = worldToRadar(shed.position.x, shed.position.z);
+        if (Math.hypot(point.x - cx, point.y - cy) <= RADAR_RADIUS - 4) {
+            ctx.fillStyle = "rgb(255 206 92 / 95%)";
+            ctx.fillRect(point.x - 3.5, point.y - 3.5, 7, 7);
+            ctx.fillStyle = "rgb(35 26 10 / 95%)";
+            ctx.fillRect(point.x - 1.5, point.y - 1.5, 3, 3);
+        }
+    }
+
     // Player arrow at center.
     const yaw = player.rotation.y;
     const fx = Math.sin(yaw);

@@ -22,6 +22,7 @@ import { createVehicleFleet } from "./vehicle.js";
 import { createVehicleImpactSystem } from "./vehicleImpacts.js";
 import { resetMobileMoveInput } from "./mobileInput.js";
 import { createTerrain, riverCenterZ } from "./terrain.js";
+import { createFenceSystem, createTweakerShed, isTweakerShedArea } from "./tweakers.js";
 
 const WORLD_SIZE = 180;
 const OVERWORLD_THRESHOLD_X = 58;
@@ -262,6 +263,8 @@ function createScene(engine, canvas) {
         collisionWorld: null,
         terrain: null,
         mammoth: null,
+        tweakerShed: null,
+        fenceSystem: null,
         traversalCourse: null,
         traversalCourseController: null,
         gui2d: null,
@@ -273,10 +276,12 @@ function createScene(engine, canvas) {
     sceneState.terrain = createTerrain(scene);
     sceneState.roads = createRiverCorridor(scene);
     sceneState.mammoth = createJurupaMammoth(scene, sceneState.terrain);
+    sceneState.tweakerShed = createTweakerShed(scene, sceneState.terrain);
     sceneState.buildings = [
         ...createRiparianVegetation(scene, sceneState.terrain),
         ...createMilitaryBase(scene),
         ...sceneState.mammoth.blockers,
+        ...sceneState.tweakerShed.blockers,
     ];
     sceneState.traversalCourse = createTraversalCourse(scene);
     sceneState.collisionWorld = createCollisionWorld(sceneState.buildings);
@@ -314,6 +319,13 @@ function createScene(engine, canvas) {
         playerController: sceneState.playerController,
         audioSystem: sceneState.audioSystem,
         onInventoryChange: updateInventoryHud,
+        onPromptChange: updateInteractionPrompt,
+    });
+    sceneState.fenceSystem = createFenceSystem({
+        playerController: sceneState.playerController,
+        itemSystem: sceneState.itemSystem,
+        npcSystem: sceneState.npcSystem,
+        onCashChange: updateCashHud,
         onPromptChange: updateInteractionPrompt,
     });
     sceneState.combatSystem = createCombatSystem({
@@ -748,11 +760,18 @@ function updateInteractionPrompt(message, options = {}) {
 
     if (options.holdMs) {
         promptHoldUntil = performance.now() + options.holdMs;
-    } else if (!message && performance.now() < promptHoldUntil) {
+    } else if (performance.now() < promptHoldUntil) {
         return;
     }
 
     prompt.textContent = message;
+}
+
+function updateCashHud(cash) {
+    const cashSlot = document.querySelector("#cash-slot");
+    if (cashSlot) {
+        cashSlot.textContent = `Cash: $${cash}`;
+    }
 }
 
 function createInteractionController(sceneState) {
@@ -838,6 +857,13 @@ function createInteractionController(sceneState) {
             return;
         }
 
+        if (
+            sceneState.playerController.active
+            && sceneState.fenceSystem?.interact(sceneState.playerController.mesh)
+        ) {
+            return;
+        }
+
         if (sceneState.vehicleController.canEnter(sceneState.playerController.mesh)) {
             enterVehicle();
             return;
@@ -867,9 +893,18 @@ function createInteractionController(sceneState) {
         const availableMount = sceneState.playerController.active
             ? sceneState.npcSystem.findAvailableMount(sceneState.playerController.mesh)
             : null;
+        const nearShed = sceneState.playerController.active
+            && !sceneState.vehicleController.active
+            && !sceneState.aircraftController.active
+            && !sceneState.npcSystem.activeMount
+            && Boolean(sceneState.fenceSystem?.isNearShed(sceneState.playerController.mesh));
+        if (nearShed && !sceneState.cutsceneSystem?.active) {
+            updateInteractionPrompt(sceneState.fenceSystem.promptText());
+        }
         const canUseVehicle = sceneState.vehicleController.active
             || sceneState.aircraftController.active
             || sceneState.npcSystem.activeMount
+            || nearShed
             || (
                 sceneState.playerController.active
                 && sceneState.vehicleController.canEnter(sceneState.playerController.mesh)
@@ -889,6 +924,8 @@ function createInteractionController(sceneState) {
             ? "Exit jet"
             : sceneState.vehicleController.active || sceneState.npcSystem.activeMount
             ? "Exit"
+            : nearShed
+                ? "Sell"
             : sceneState.aircraftController.canEnter(sceneState.playerController.mesh)
                 ? "Fly jet"
             : availableMount
@@ -1135,6 +1172,7 @@ function createRiparianVegetation(scene, terrain) {
             || isMilitaryBaseArea(x, z)
             || isMafiaCampArea(x, z)
             || isMammothArea(x, z)
+            || isTweakerShedArea(x, z)
             || Math.hypot(x - 72, z - 23) < 7
         ) {
             continue;
@@ -1164,7 +1202,7 @@ function createRiparianVegetation(scene, terrain) {
         { x: 64, offset: 31, height: 15.2, canopy: 6.1 },
     ].entries()) {
         const z = riverZ(spot.x) + spot.offset;
-        if (isMilitaryBaseArea(spot.x, z) || isMafiaCampArea(spot.x, z) || isMammothArea(spot.x, z)) {
+        if (isMilitaryBaseArea(spot.x, z) || isMafiaCampArea(spot.x, z) || isMammothArea(spot.x, z) || isTweakerShedArea(spot.x, z)) {
             continue;
         }
         blockers.push(createTree(scene, {
@@ -1191,6 +1229,7 @@ function createRiparianVegetation(scene, terrain) {
             || isMilitaryBaseArea(x, z)
             || isMafiaCampArea(x, z)
             || isMammothArea(x, z)
+            || isTweakerShedArea(x, z)
             || Math.hypot(x - 72, z - 23) < 6
         ) continue;
         const nearWater = Math.abs(z - riverZ(x)) < 16;

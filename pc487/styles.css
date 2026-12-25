@@ -130,6 +130,13 @@ h1 {
     font-weight: 800;
 }
 
+.hud-cash {
+    margin: 6px 0 0;
+    color: #a8e08e;
+    font-size: 0.95rem;
+    font-weight: 850;
+}
+
 #debug-toggle,
 #debug-teleport,
 #debug-noclip {

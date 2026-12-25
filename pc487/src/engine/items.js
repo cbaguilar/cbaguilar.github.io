@@ -18,6 +18,12 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
         createRockPickup(scene, new BABYLON.Vector3(39, 0.55, 15)),
         createGunPickup(scene, new BABYLON.Vector3(42, 0.9, 28)),
         createAkPickup(scene, new BABYLON.Vector3(MAFIA_AK_POSITION.x, MAFIA_AK_POSITION.y, MAFIA_AK_POSITION.z)),
+        createLootPickup(scene, new BABYLON.Vector3(-16, 0.9, -12), { id: "copperWire", label: "Copper Wire", value: 65, kind: "copper" }),
+        createLootPickup(scene, new BABYLON.Vector3(62, 0.9, 24), { id: "catalyticConverter", label: "Catalytic Converter", value: 170, kind: "converter" }),
+        createLootPickup(scene, new BABYLON.Vector3(80, 0.9, 25), { id: "stolenLaptop", label: "Stolen Laptop", value: 210, kind: "laptop" }),
+        createLootPickup(scene, new BABYLON.Vector3(57, 0.9, -26), { id: "powerDrill", label: "Power Drill", value: 95, kind: "drill" }),
+        createLootPickup(scene, new BABYLON.Vector3(-25, 0.9, 25), { id: "copperPipe", label: "Copper Pipe Bundle", value: 70, kind: "pipe" }),
+        createLootPickup(scene, new BABYLON.Vector3(30, 0.9, 6), { id: "brassValves", label: "Brass Valves", value: 85, kind: "valves" }),
     ];
     const rockSources = [
         createRockSource(scene, new BABYLON.Vector3(-18.5, 0, 3.4), 1.75),
@@ -166,6 +172,23 @@ export function createItemSystem({ scene, playerController, audioSystem, onInven
         },
         cycleWeapon,
         equipWeapon,
+        getStolenItems() {
+            return inventory.filter((item) => item.stolen);
+        },
+        sellStolenItems() {
+            const stolenItems = inventory.filter((item) => item.stolen);
+            if (stolenItems.length === 0) {
+                return { count: 0, total: 0, items: [] };
+            }
+            for (let i = inventory.length - 1; i >= 0; i -= 1) {
+                if (inventory[i].stolen) {
+                    inventory.splice(i, 1);
+                }
+            }
+            const total = stolenItems.reduce((sum, item) => sum + (item.value ?? 0), 0);
+            notifyInventory();
+            return { count: stolenItems.length, total, items: stolenItems };
+        },
         hasItem(itemId) {
             if (itemId === "rock") {
                 return rockAmmo > 0;
@@ -219,6 +242,98 @@ function createGunPickup(scene, position) {
     return {
         id: "pistol",
         label: "Pistol",
+        mesh,
+        gun,
+        marker,
+        bobTime: 0,
+        collected: false,
+    };
+}
+
+function createLootPickup(scene, position, spec) {
+    const mesh = new BABYLON.TransformNode(`pickupLoot_${spec.id}`, scene);
+    mesh.position.copyFrom(position);
+
+    const marker = createPickupMarker(scene);
+    marker.parent = mesh;
+
+    const gun = new BABYLON.TransformNode(`${spec.id}VisualRoot`, scene);
+    gun.parent = mesh;
+    gun.position.y = 0.35;
+
+    const prefix = `loot_${spec.id}`;
+    const dark = makeMaterial(scene, `${prefix}Dark`, 0.06, 0.065, 0.07);
+    const metal = makeMaterial(scene, `${prefix}Metal`, 0.34, 0.35, 0.36);
+    const copper = makeMaterial(scene, `${prefix}Copper`, 0.58, 0.29, 0.12);
+    const brass = makeMaterial(scene, `${prefix}Brass`, 0.62, 0.48, 0.18);
+    const wood = makeMaterial(scene, `${prefix}Wood`, 0.28, 0.18, 0.09);
+    const screen = makeMaterial(scene, `${prefix}Screen`, 0.1, 0.34, 0.4);
+
+    if (spec.kind === "copper") {
+        for (let i = 0; i < 3; i += 1) {
+            const coil = BABYLON.MeshBuilder.CreateTorus(`${prefix}Coil${i}`, { diameter: 0.52 - i * 0.04, thickness: 0.11, tessellation: 16 }, scene);
+            coil.parent = gun;
+            coil.position.y = -0.16 + i * 0.13;
+            coil.material = copper;
+        }
+        addBox(scene, gun, `${prefix}Spool`, { width: 0.62, height: 0.05, depth: 0.62 }, [0, -0.24, 0], wood);
+    } else if (spec.kind === "converter") {
+        const body = BABYLON.MeshBuilder.CreateCylinder(`${prefix}ConverterBody`, { diameter: 0.34, height: 0.9, tessellation: 12 }, scene);
+        body.parent = gun;
+        body.rotation.z = Math.PI / 2;
+        body.material = metal;
+        const pipeA = BABYLON.MeshBuilder.CreateCylinder(`${prefix}ConverterPipeA`, { diameter: 0.11, height: 0.36, tessellation: 8 }, scene);
+        pipeA.parent = gun;
+        pipeA.rotation.z = Math.PI / 2;
+        pipeA.position.x = -0.55;
+        pipeA.material = metal;
+        const pipeB = pipeA.clone(`${prefix}ConverterPipeB`);
+        pipeB.position.x = 0.55;
+        pipeB.material = copper;
+    } else if (spec.kind === "laptop") {
+        addBox(scene, gun, `${prefix}Base`, { width: 0.68, height: 0.07, depth: 0.5 }, [0, -0.2, 0], metal);
+        addBox(scene, gun, `${prefix}Keyboard`, { width: 0.56, height: 0.02, depth: 0.3 }, [0, -0.155, 0.02], dark);
+        const lid = addBox(scene, gun, `${prefix}Lid`, { width: 0.68, height: 0.44, depth: 0.06 }, [0, 0.02, -0.24], dark);
+        lid.rotation.x = BABYLON.Tools.ToRadians(-16);
+        const display = addBox(scene, gun, `${prefix}Display`, { width: 0.56, height: 0.32, depth: 0.025 }, [0, 0.02, -0.2], screen);
+        display.rotation.x = BABYLON.Tools.ToRadians(-16);
+    } else if (spec.kind === "drill") {
+        addBox(scene, gun, `${prefix}Body`, { width: 0.44, height: 0.28, depth: 0.72 }, [0, -0.04, 0.12], metal);
+        addBox(scene, gun, `${prefix}Grip`, { width: 0.2, height: 0.46, depth: 0.24 }, [0, -0.34, -0.06], dark);
+        addBox(scene, gun, `${prefix}Battery`, { width: 0.34, height: 0.2, depth: 0.3 }, [0, -0.58, -0.06], brass);
+        const bit = BABYLON.MeshBuilder.CreateCylinder(`${prefix}Bit`, { diameter: 0.07, height: 0.42, tessellation: 8 }, scene);
+        bit.parent = gun;
+        bit.rotation.x = Math.PI / 2;
+        bit.position.set(0, -0.03, 0.68);
+        bit.material = dark;
+    } else if (spec.kind === "pipe") {
+        for (let i = 0; i < 3; i += 1) {
+            const pipe = BABYLON.MeshBuilder.CreateCylinder(`${prefix}Pipe${i}`, { diameter: 0.13, height: 1.05, tessellation: 10 }, scene);
+            pipe.parent = gun;
+            pipe.rotation.z = Math.PI / 2;
+            pipe.position.set(0, -0.18 + (i % 2) * 0.14, -0.15 + i * 0.15);
+            pipe.material = copper;
+        }
+        addBox(scene, gun, `${prefix}Strap`, { width: 0.12, height: 0.42, depth: 0.5 }, [0.24, -0.04, 0], dark);
+    } else {
+        addBox(scene, gun, `${prefix}Manifold`, { width: 0.68, height: 0.24, depth: 0.32 }, [0, -0.05, 0], brass);
+        for (let i = 0; i < 3; i += 1) {
+            const valve = BABYLON.MeshBuilder.CreateCylinder(`${prefix}Valve${i}`, { diameter: 0.18, height: 0.3, tessellation: 10 }, scene);
+            valve.parent = gun;
+            valve.position.set(-0.24 + i * 0.24, 0.18, 0);
+            valve.material = copper;
+            const wheel = BABYLON.MeshBuilder.CreateCylinder(`${prefix}ValveWheel${i}`, { diameter: 0.3, height: 0.05, tessellation: 10 }, scene);
+            wheel.parent = gun;
+            wheel.position.set(-0.24 + i * 0.24, 0.35, 0);
+            wheel.material = metal;
+        }
+    }
+
+    return {
+        id: spec.id,
+        label: spec.label,
+        value: spec.value,
+        stolen: true,
         mesh,
         gun,
         marker,
@@ -358,7 +473,9 @@ function updatePickups({ playerController, audioSystem, pickups, rockSources, in
     }
 
     input.setPickupAvailable(true);
-    onPromptChange(`Press F or tap Pick Up for ${nearbyPickup.label}`);
+    onPromptChange(nearbyPickup.stolen
+        ? `Press F or tap Pick Up to steal ${nearbyPickup.label} ($${nearbyPickup.value})`
+        : `Press F or tap Pick Up for ${nearbyPickup.label}`);
     animatePickup(nearbyPickup);
 
     if (!input.consumePickup()) {
@@ -368,18 +485,29 @@ function updatePickups({ playerController, audioSystem, pickups, rockSources, in
     nearbyPickup.collected = true;
     nearbyPickup.mesh.setEnabled(false);
 
-    if (nearbyPickup.id === "rock") {
+    let pickupMessage;
+    if (nearbyPickup.stolen) {
+        inventory.push({
+            id: nearbyPickup.id,
+            label: nearbyPickup.label,
+            stolen: true,
+            value: nearbyPickup.value,
+        });
+        pickupMessage = `Stole ${nearbyPickup.label} ($${nearbyPickup.value})`;
+    } else if (nearbyPickup.id === "rock") {
         setRockAmmo(Math.min(ROCK_AMMO_MAX, getRockAmmo() + 1));
         equipWeapon("rock", { silent: true });
+        pickupMessage = `Picked up Rock (${getRockAmmo()}/${ROCK_AMMO_MAX})`;
     } else {
         inventory.push({ id: nearbyPickup.id, label: nearbyPickup.label });
         equipWeapon(nearbyPickup.id, { silent: true });
+        pickupMessage = `Picked up ${nearbyPickup.label}`;
     }
 
     audioSystem.playEquipGun();
     notifyInventory();
     input.setPickupAvailable(false);
-    onPromptChange(nearbyPickup.id === "rock" ? `Picked up Rock (${getRockAmmo()}/${ROCK_AMMO_MAX})` : `Picked up ${nearbyPickup.label}`);
+    onPromptChange(pickupMessage);
 }
 
 function animatePickup(pickup) {

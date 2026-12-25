@@ -178,7 +178,7 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
     }
 
     const wasDefeated = hit.npc.defeated;
-    const result = npcSystem.damageNpc(hit.npc, weapon.damage);
+    const result = npcSystem.damageNpc(hit.npc, weapon.damage, { direction: shot.direction });
 
     audioSystem.playHit();
 
