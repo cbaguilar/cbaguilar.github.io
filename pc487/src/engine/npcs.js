@@ -297,92 +297,82 @@ function createHealthBar(scene, parent, name, height) {
 }
 
 function createBlockHumanoid(scene, parent, spec) {
-    const skin = makeMaterial(scene, `${spec.name}Skin`, 0.76, 0.56, 0.4);
-    const shirt = makeMaterial(scene, `${spec.name}Shirt`, spec.shirt[0], spec.shirt[1], spec.shirt[2]);
-    const pants = makeMaterial(scene, `${spec.name}Pants`, 0.1, 0.12, 0.15);
-    const shoes = makeMaterial(scene, `${spec.name}Shoes`, 0.035, 0.035, 0.04);
-    const hair = makeMaterial(scene, `${spec.name}Hair`, 0.07, 0.045, 0.025);
-
-    const root = new BABYLON.TransformNode(`${spec.name}Humanoid`, scene);
-    root.parent = parent;
-    root.position.y = -NPC_HALF_HEIGHT;
-
-    const torso = addBodyBox(scene, root, `${spec.name}Torso`, { width: 0.82, height: 0.85, depth: 0.42 }, [0, 1.1, 0], shirt);
-    addBodyBox(scene, root, `${spec.name}Neck`, { width: 0.28, height: 0.16, depth: 0.24 }, [0, 1.6, 0], skin);
-    addBodyBox(scene, root, `${spec.name}Head`, { width: 0.56, height: 0.56, depth: 0.5 }, [0, 1.95, 0], skin);
-    addBodyBox(scene, root, `${spec.name}Hair`, { width: 0.6, height: 0.16, depth: 0.54 }, [0, 2.27, -0.02], hair);
-
-    const leftArm = createArm(scene, root, `${spec.name}LeftArm`, [-0.62, 1.16, 0], shirt, skin);
-    const rightArm = createArm(scene, root, `${spec.name}RightArm`, [0.62, 1.16, 0], shirt, skin);
-    const leftLeg = createLeg(scene, root, `${spec.name}LeftLeg`, [-0.22, 0.38, 0], pants, shoes);
-    const rightLeg = createLeg(scene, root, `${spec.name}RightLeg`, [0.22, 0.38, 0], pants, shoes);
-
-    return {
-        root,
-        torso,
-        leftArm,
-        rightArm,
-        leftLeg,
-        rightLeg,
-    };
+    const shirt = spec.shirt ?? [0.2, 0.32, 0.48];
+    return createRiggedHumanoid(scene, parent, {
+        name: spec.name,
+        formal: false,
+        goldChain: false,
+        goldWatch: false,
+        eyeBags: false,
+        messyHair: false,
+        colors: {
+            skin: [0.76, 0.56, 0.4],
+            jacket: shirt,
+            jacketDark: [shirt[0] * 0.68, shirt[1] * 0.68, shirt[2] * 0.68],
+            pants: [0.11, 0.13, 0.17],
+            shoes: [0.035, 0.03, 0.03],
+            hair: [0.07, 0.045, 0.025],
+            shirt,
+        },
+    });
 }
 
 function createMudZombieHumanoid(scene, parent, spec) {
-    const model = createBlockHumanoid(scene, parent, spec);
-    const eyeMaterial = makeMaterial(scene, `${spec.name}Eyes`, 0.95, 0.88, 0.22);
-    const mudMaterial = makeMaterial(scene, `${spec.name}Mud`, 0.22, 0.11, 0.05);
-
-    addBodyBox(scene, model.root, `${spec.name}LeftEye`, { width: 0.1, height: 0.08, depth: 0.04 }, [-0.14, 2, 0.27], eyeMaterial);
-    addBodyBox(scene, model.root, `${spec.name}RightEye`, { width: 0.1, height: 0.08, depth: 0.04 }, [0.14, 2, 0.27], eyeMaterial);
-    addBodyBox(scene, model.root, `${spec.name}MudMouth`, { width: 0.28, height: 0.06, depth: 0.04 }, [0, 1.8, 0.27], mudMaterial);
+    const shirt = spec.shirt ?? [0.16, 0.34, 0.13];
+    const model = createRiggedHumanoid(scene, parent, {
+        name: spec.name,
+        formal: false,
+        goldChain: false,
+        goldWatch: false,
+        eyeBags: false,
+        messyHair: true,
+        zombie: true,
+        colors: {
+            skin: [0.56, 0.45, 0.32],
+            jacket: shirt,
+            jacketDark: [shirt[0] * 0.65, shirt[1] * 0.65, shirt[2] * 0.65],
+            pants: [0.12, 0.1, 0.08],
+            shoes: [0.04, 0.035, 0.03],
+            hair: [0.06, 0.045, 0.02],
+            shirt: [0.22, 0.11, 0.05],
+        },
+    });
     model.root.scaling.set(1.04, 0.96, 1.04);
-    model.leftArm.rotation.z = BABYLON.Tools.ToRadians(-8);
-    model.rightArm.rotation.z = BABYLON.Tools.ToRadians(8);
     return model;
 }
 
 function createMafiaHumanoid(scene, parent, spec) {
-    const model = createBlockHumanoid(scene, parent, spec);
-    const gold = makeMaterial(scene, `${spec.name}Gold`, 0.78, 0.61, 0.24);
-    const black = makeMaterial(scene, `${spec.name}Black`, 0.025, 0.025, 0.03);
-    const red = makeMaterial(scene, `${spec.name}Bandana`, 0.55, 0.06, 0.05);
-    const root = model.root;
-
-    addBodyBox(scene, root, `${spec.name}GoldChain`, { width: 0.42, height: 0.055, depth: 0.05 }, [0, 1.49, 0.23], gold);
-    addBodyBox(scene, root, `${spec.name}GoldPendant`, { width: 0.12, height: 0.14, depth: 0.05 }, [0, 1.34, 0.24], gold);
-    addBodyBox(scene, root, `${spec.name}Sunglasses`, { width: 0.44, height: 0.11, depth: 0.05 }, [0, 1.99, 0.27], black);
-    addBodyBox(scene, root, `${spec.name}VestTrim`, { width: 0.86, height: 0.1, depth: 0.44 }, [0, 1.18, 0], black);
-
-    if (spec.boss) {
-        const brim = BABYLON.MeshBuilder.CreateCylinder(`${spec.name}SombreroBrim`, { diameter: 1.18, height: 0.07, tessellation: 20 }, scene);
-        brim.parent = root;
-        brim.position.set(0, 2.33, 0);
-        brim.scaling.z = 0.9;
-        brim.material = black;
-        const crown = BABYLON.MeshBuilder.CreateCylinder(`${spec.name}SombreroCrown`, { diameterTop: 0.34, diameterBottom: 0.46, height: 0.3, tessellation: 16 }, scene);
-        crown.parent = root;
-        crown.position.set(0, 2.5, 0);
-        crown.material = black;
-        const band = BABYLON.MeshBuilder.CreateCylinder(`${spec.name}SombreroBand`, { diameter: 0.47, height: 0.065, tessellation: 16 }, scene);
-        band.parent = root;
-        band.position.set(0, 2.39, 0);
-        band.material = gold;
-    } else {
-        addBodyBox(scene, root, `${spec.name}Bandana`, { width: 0.61, height: 0.14, depth: 0.57 }, [0, 2.27, 0], red);
-        const tail = addBodyBox(scene, root, `${spec.name}BandanaTail`, { width: 0.16, height: 0.32, depth: 0.07 }, [0.16, 2.13, -0.3], red);
-        tail.rotation.x = BABYLON.Tools.ToRadians(18);
-        addBodyBox(scene, root, `${spec.name}Cap`, { width: 0.58, height: 0.16, depth: 0.56 }, [0, 2.36, 0], black);
-    }
+    const jacket = spec.boss ? [0.035, 0.035, 0.045] : [0.06, 0.065, 0.08];
+    const model = createRiggedHumanoid(scene, parent, {
+        name: spec.name,
+        mafia: true,
+        formal: false,
+        goldChain: true,
+        goldWatch: true,
+        eyeBags: true,
+        messyHair: false,
+        boss: Boolean(spec.boss),
+        bandana: !spec.boss,
+        colors: {
+            skin: [0.74, 0.56, 0.42],
+            jacket,
+            jacketDark: [jacket[0] * 0.65, jacket[1] * 0.65, jacket[2] * 0.65],
+            pants: [0.06, 0.07, 0.09],
+            shoes: [0.025, 0.025, 0.03],
+            hair: [0.04, 0.03, 0.02],
+            shirt: [0.085, 0.09, 0.11],
+            gold: [0.78, 0.61, 0.24],
+        },
+    });
 
     const rifle = createAk47Mesh(scene, `${spec.name}Ak47`);
-    rifle.parent = root;
+    rifle.parent = model.root;
     rifle.position.set(0.12, 1.22, 0.46);
     rifle.rotation.y = BABYLON.Tools.ToRadians(-16);
     rifle.rotation.z = BABYLON.Tools.ToRadians(-6);
     rifle.scaling.setAll(0.46);
-
-    model.holdRifle = true;
     model.weapon = rifle;
+    model.holdRifle = true;
     return model;
 }
 
@@ -396,6 +386,9 @@ function createTweakerHumanoid(scene, parent, spec) {
         name: spec.name,
         tweaker: true,
         tieTilt: guy.tieTilt ?? 0.15,
+        messyHair: true,
+        eyeBags: true,
+        goldWatch: true,
         colors: {
             skin: [0.74, 0.58, 0.45],
             jacket,
@@ -646,7 +639,7 @@ function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSecond
     if (npc.velocity.lengthSquared() > 0.01) {
         integrateNpcVelocity(npc, collisionWorld, deltaSeconds, KNOCKBACK_DRAG);
         npc.walkTime += deltaSeconds * WALK_CYCLE_SPEED;
-        animateHumanoid(npc.model, npc.walkTime, 0.15);
+        animateHumanoid(npc.model, npc.walkTime, 0.15, deltaSeconds);
         updateHealthBar(npc);
         return;
     }
@@ -700,7 +693,7 @@ function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSecond
     }
 
     npc.walkTime += deltaSeconds * WALK_CYCLE_SPEED;
-    animateHumanoid(npc.model, npc.walkTime, Math.min(speed * 12, 1));
+    animateHumanoid(npc.model, npc.walkTime, Math.min(speed * 12, 1), deltaSeconds);
     updateHealthBar(npc);
 }
 
@@ -751,7 +744,7 @@ function updateChargingNpc(npc, collisionWorld, playerController, deltaSeconds) 
         npc.proxy.position.y = NPC_HALF_HEIGHT;
         npc.proxy.rotation.y = Math.atan2(chargeDirection.x, chargeDirection.z);
         npc.walkTime += deltaSeconds * 16;
-        animateHumanoid(npc.model, npc.walkTime, 1.35);
+        animateHumanoid(npc.model, npc.walkTime, 1.35, deltaSeconds);
 
         if (distanceToPlayer <= CHARGER_HIT_RANGE) {
             applyImpulseToNpc(npc, chargeDirection.scale(-7));
@@ -895,12 +888,12 @@ function updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, all
 
     if (!npc.alerted) {
         npc.walkTime += dt * 1.1;
-        animateHumanoid(npc.model, npc.walkTime, 0);
+        animateHumanoid(npc.model, npc.walkTime, 0, dt);
         return;
     }
 
     if (!playerTargetable) {
-        animateHumanoid(npc.model, npc.walkTime, 0);
+        animateHumanoid(npc.model, npc.walkTime, 0, dt);
         return;
     }
 
@@ -932,7 +925,7 @@ function updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, all
         npc.walkTime += dt * WALK_CYCLE_SPEED * 0.45;
     }
 
-    animateHumanoid(npc.model, npc.walkTime, moveDirection.lengthSquared() > 0.0001 ? 0.5 : 0.1);
+    animateHumanoid(npc.model, npc.walkTime, moveDirection.lengthSquared() > 0.0001 ? 0.5 : 0.1, dt);
 
     bs.burstCooldown = Math.max(0, bs.burstCooldown - dt);
     if (bs.noticeTimer > 0) {
@@ -991,6 +984,7 @@ function fireMafiaShot(npc, playerMesh, playerController, audioSystem, onPromptC
         }
     }
 
+    npc.model?.controller?.kickRecoil?.();
     audioSystem?.playMafiaGunshot?.();
     createMafiaTracer(scene, start, end, hit);
 }
@@ -1009,7 +1003,13 @@ function resetMafiaGuards(npcs) {
         npc.defeated = false;
         npc.alerted = false;
         npc.flinchTime = 0;
+        if (npc.ragdoll?.nativeRagdoll) {
+            npc.ragdoll.nativeRagdoll.dispose();
+        }
+        disposeRiggedRagdoll(npc.model);
         npc.ragdoll = null;
+        npc.model.controller?.reset();
+        npc.model.weapon?.setEnabled(true);
         npc.behaviorState.noticeTimer = 0;
         npc.behaviorState.burstRemaining = 0;
         npc.behaviorState.shotTimer = 0;
@@ -1384,6 +1384,7 @@ function initNpcRagdoll(npc, direction = null) {
 
     npc.model.root.rotationQuaternion = null;
     npc.model.root.rotation.set(0, 0, 0);
+    npc.model.weapon?.setEnabled(false);
     npc.ragdoll = {
         time: 0,
         fall: 0,
@@ -1526,7 +1527,6 @@ function applyNpcFlinch(npc, deltaSeconds) {
     npc.flinchTime = Math.max(0, npc.flinchTime - deltaSeconds);
     const amount = Math.sin((npc.flinchTime / 0.28) * Math.PI);
     if (npc.model?.controller) {
-        if (!npc.model.isTweaker) return;
         npc.model.controller.applyFlinch(amount);
         npc.model.controller.flushPose(0);
         return;
@@ -1611,7 +1611,12 @@ function updateHealthBar(npc) {
         : new BABYLON.Color3(0.9, 0.18, 0.1);
 }
 
-function animateHumanoid(model, walkTime, moveAmount) {
+function animateHumanoid(model, walkTime, moveAmount, deltaSeconds = 1 / 60) {
+    if (model.controller) {
+        model.controller.updateLocomotion(deltaSeconds, moveAmount, Boolean(model.holdRifle), true);
+        return;
+    }
+
     const stride = Math.sin(walkTime) * moveAmount;
     const counterStride = Math.sin(walkTime + Math.PI) * moveAmount;
     const bob = Math.abs(Math.sin(walkTime)) * 0.035 * moveAmount;
@@ -1633,6 +1638,10 @@ function animateHumanoid(model, walkTime, moveAmount) {
 }
 
 function animateChargingWindup(npc) {
+    if (npc.model.controller) {
+        npc.model.controller.applyWindup();
+        return;
+    }
     const wiggle = Math.sin(npc.walkTime * 1.8) * 0.16;
     npc.model.root.position.y = -NPC_HALF_HEIGHT + Math.abs(Math.sin(npc.walkTime)) * 0.08;
     npc.model.torso.rotation.x = BABYLON.Tools.ToRadians(-9);
@@ -1643,6 +1652,10 @@ function animateChargingWindup(npc) {
 }
 
 function animateChargingRecover(npc) {
+    if (npc.model.controller) {
+        npc.model.controller.applyChargeRecover();
+        return;
+    }
     const sag = Math.sin(npc.walkTime) * 0.05;
     npc.model.root.position.y = -NPC_HALF_HEIGHT + sag;
     npc.model.torso.rotation.x = BABYLON.Tools.ToRadians(14);

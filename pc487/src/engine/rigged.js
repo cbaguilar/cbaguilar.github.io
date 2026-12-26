@@ -49,6 +49,13 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
         ...(options.colors ?? {}),
     };
     const tieTilt = options.tieTilt ?? 0.15;
+    const formal = options.formal !== false;
+    const messyHair = Boolean(options.messyHair);
+    const eyeBags = options.eyeBags !== false;
+    const goldChain = options.goldChain !== false;
+    const goldWatch = options.goldWatch !== false;
+    const mafia = Boolean(options.mafia);
+    const zombie = Boolean(options.zombie);
 
     const root = new BABYLON.TransformNode(`${name}RigRoot`, scene);
     root.parent = parent;
@@ -124,35 +131,64 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
     addBox("hips", [0, 1.02, 0.01], [0.85, 0.3, 0.45], colors.jacketDark);
     addBox("spine", [0, 1.2, 0], [0.79, 0.34, 0.41], colors.jacket);
     addBox("chest", [0, 1.46, 0], [0.86, 0.42, 0.44], colors.jacket);
-    addBox("chest", [0, 1.38, 0.225], [0.34, 0.48, 0.045], colors.shirt);
-    addBox("chest", [-0.12, 1.62, 0.215], [0.14, 0.13, 0.06], colors.shirt);
-    addBox("chest", [0.12, 1.62, 0.215], [0.14, 0.13, 0.06], colors.shirt);
-    addBox("chest", [0, 1.37, 0.25], [0.085, 0.44, 0.045], colors.tie, tieTilt);
-    addBox("chest", [0, 1.6, 0.24], [0.13, 0.1, 0.06], colors.tie);
-    addBox("chest", [-0.17, 1.44, 0.238], [0.12, 0.44, 0.04], colors.jacketDark, -0.2);
-    addBox("chest", [0.17, 1.44, 0.238], [0.12, 0.44, 0.04], colors.jacketDark, 0.2);
-    addBox("chest", [0.24, 1.53, 0.228], [0.12, 0.055, 0.03], colors.tie);
-    addBox("chest", [0, 1.58, 0.245], [0.3, 0.035, 0.045], colors.gold);
+    if (formal) {
+        addBox("chest", [0, 1.38, 0.225], [0.34, 0.48, 0.045], colors.shirt);
+        addBox("chest", [-0.12, 1.62, 0.215], [0.14, 0.13, 0.06], colors.shirt);
+        addBox("chest", [0.12, 1.62, 0.215], [0.14, 0.13, 0.06], colors.shirt);
+        addBox("chest", [0, 1.37, 0.25], [0.085, 0.44, 0.045], colors.tie, tieTilt);
+        addBox("chest", [0, 1.6, 0.24], [0.13, 0.1, 0.06], colors.tie);
+        addBox("chest", [-0.17, 1.44, 0.238], [0.12, 0.44, 0.04], colors.jacketDark, -0.2);
+        addBox("chest", [0.17, 1.44, 0.238], [0.12, 0.44, 0.04], colors.jacketDark, 0.2);
+        addBox("chest", [0.24, 1.53, 0.228], [0.12, 0.055, 0.03], colors.tie);
+    } else if (mafia) {
+        addBox("chest", [0, 1.42, 0.225], [0.28, 0.44, 0.045], colors.shirt);
+    }
+    if (goldChain) {
+        addBox("chest", [0, 1.58, 0.245], [0.3, 0.035, 0.045], colors.gold);
+    }
+    if (mafia) {
+        addBox("chest", [0, 1.45, 0.25], [0.11, 0.13, 0.045], colors.gold);
+    }
 
     // Neck and head.
     addBox("neck", [0, 1.66, 0], [0.26, 0.18, 0.24], colors.skin);
     addBox("head", [0, 1.94, 0], [0.55, 0.57, 0.5], colors.skin);
     addBox("head", [0, 1.81, 0.03], [0.44, 0.22, 0.46], colors.skin);
     addBox("head", [0, 2.25, -0.02], [0.59, 0.17, 0.54], colors.hair);
-    addBox("head", [-0.18, 2.34, 0.08], [0.18, 0.1, 0.1], colors.hair);
-    addBox("head", [0.12, 2.32, -0.08], [0.11, 0.15, 0.09], colors.hair);
-    addBox("head", [-0.285, 2.12, 0.02], [0.06, 0.16, 0.12], colors.hair);
-    addBox("head", [0.285, 2.12, 0.02], [0.06, 0.16, 0.12], colors.hair);
+    if (messyHair) {
+        addBox("head", [-0.18, 2.34, 0.08], [0.18, 0.1, 0.1], colors.hair);
+        addBox("head", [0.12, 2.32, -0.08], [0.11, 0.15, 0.09], colors.hair);
+        addBox("head", [-0.285, 2.12, 0.02], [0.06, 0.16, 0.12], colors.hair);
+        addBox("head", [0.285, 2.12, 0.02], [0.06, 0.16, 0.12], colors.hair);
+    }
     addBox("head", [-0.13, 1.97, 0.255], [0.11, 0.075, 0.035], colors.eyeWhite);
     addBox("head", [0.13, 1.97, 0.255], [0.11, 0.075, 0.035], colors.eyeWhite);
     addBox("head", [-0.13, 1.965, 0.277], [0.045, 0.055, 0.025], colors.shoes);
     addBox("head", [0.13, 1.965, 0.277], [0.045, 0.055, 0.025], colors.shoes);
-    addBox("head", [-0.13, 1.89, 0.256], [0.15, 0.07, 0.03], colors.eyeBag);
-    addBox("head", [0.13, 1.89, 0.256], [0.15, 0.07, 0.03], colors.eyeBag);
+    if (eyeBags) {
+        addBox("head", [-0.13, 1.89, 0.256], [0.15, 0.07, 0.03], colors.eyeBag);
+        addBox("head", [0.13, 1.89, 0.256], [0.15, 0.07, 0.03], colors.eyeBag);
+    }
     addBox("head", [-0.13, 2.03, 0.258], [0.13, 0.035, 0.03], colors.hair, -0.12);
     addBox("head", [0.13, 2.03, 0.258], [0.13, 0.035, 0.03], colors.hair, 0.12);
     addBox("head", [0, 1.9, 0.27], [0.085, 0.15, 0.1], colors.skin);
-    addBox("head", [0, 1.76, 0.257], [0.2, 0.04, 0.035], colors.shoes);
+    addBox("head", [0, 1.76, 0.257], zombie ? [0.26, 0.12, 0.03] : [0.2, 0.04, 0.035], zombie ? colors.shirt : colors.shoes);
+    if (zombie) {
+        addBox("head", [-0.13, 1.97, 0.26], [0.12, 0.085, 0.04], [0.95, 0.88, 0.22]);
+        addBox("head", [0.13, 1.97, 0.26], [0.12, 0.085, 0.04], [0.95, 0.88, 0.22]);
+    }
+    if (mafia) {
+        addBox("head", [0, 1.975, 0.285], [0.5, 0.13, 0.05], colors.shoes);
+    }
+    if (options.boss) {
+        addBox("head", [0, 2.36, 0], [1.16, 0.07, 1.02], [0.02, 0.02, 0.025]);
+        addBox("head", [0, 2.51, 0], [0.4, 0.26, 0.42], [0.02, 0.02, 0.025]);
+        addBox("head", [0, 2.4, 0], [0.48, 0.06, 0.48], colors.gold);
+    } else if (options.bandana) {
+        addBox("head", [0, 2.27, 0], [0.61, 0.14, 0.57], [0.56, 0.06, 0.05]);
+        addBox("head", [0.16, 2.13, -0.3], [0.16, 0.32, 0.07], [0.56, 0.06, 0.05]);
+        addBox("head", [0, 2.36, 0], [0.58, 0.16, 0.56], [0.02, 0.02, 0.025]);
+    }
 
     // Arms.
     for (const side of [-1, 1]) {
@@ -164,7 +200,9 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
         addBox(`shin${suffix}`, [side * 0.22, 0.33, 0], [0.28, 0.38, 0.31], colors.pants);
         addBox(`foot${suffix}`, [side * 0.22, 0.09, 0.06], [0.34, 0.18, 0.48], colors.shoes);
     }
-    addBox("forearmR", [0.62, 0.8, 0], [0.29, 0.08, 0.31], colors.gold);
+    if (goldWatch) {
+        addBox("forearmR", [0.62, 0.8, 0], [0.29, 0.08, 0.31], colors.gold);
+    }
 
     const mesh = new BABYLON.Mesh(`${name}SkinnedMesh`, scene);
     const vertexData = new BABYLON.VertexData();
@@ -281,6 +319,79 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
             add("thighR", Math.max(0, Math.sin(time * 6.5 + seed)) * 0.2 + Math.sin(time * 16 + seed) * 0.04, 0, 0);
             add("shinR", Math.max(0, Math.sin(time * 6.5 + seed)) * 0.12, 0, 0);
             applyPose(Math.abs(Math.sin(time * 9 + seed)) * 0.025 - flinch * 0.05);
+        },
+        kickRecoil() {
+            recoil = 1;
+        },
+        updateLocomotion(dt, moveAmount, holdRifle = false, grounded = true) {
+            resetPose();
+            moveBlend += (Math.min(1, moveAmount) - moveBlend) * (1 - Math.exp(-10 * dt));
+            walkPhase += dt * (2.2 + moveBlend * 9.2);
+            if (!grounded) {
+                add("thighL", -0.5, 0, 0);
+                add("thighR", 0.25, 0, 0);
+                add("shinL", 0.7, 0, 0);
+                add("shinR", 0.5, 0, 0);
+                add("upperArmL", -0.8, 0, -0.2);
+                add("upperArmR", -0.8, 0, 0.2);
+            } else {
+                const stride = Math.sin(walkPhase) * moveBlend;
+                const counter = Math.sin(walkPhase + Math.PI) * moveBlend;
+                add("spine", -0.07 * moveBlend, counter * 0.06, 0);
+                add("chest", 0, stride * 0.08, 0);
+                add("thighL", counter * 0.58, 0, 0);
+                add("thighR", stride * 0.58, 0, 0);
+                add("shinL", Math.max(0, -stride) * 0.95, 0, 0);
+                add("shinR", Math.max(0, -counter) * 0.95, 0, 0);
+                add("footL", -Math.max(0, counter) * 0.25, 0, 0);
+                add("footR", -Math.max(0, stride) * 0.25, 0, 0);
+                add("upperArmL", -stride * 0.55, 0, -0.05);
+                add("upperArmR", -counter * 0.55, 0, 0.05);
+                add("forearmL", -0.28 - Math.max(0, stride) * 0.3, 0, 0);
+                add("forearmR", -0.28 - Math.max(0, counter) * 0.3, 0, 0);
+            }
+            if (holdRifle) {
+                recoil *= Math.exp(-13 * dt);
+                if (recoil < 0.001) recoil = 0;
+                const sway = Math.sin(walkPhase) * moveBlend * 0.04;
+                add("upperArmR", -0.92 - recoil * 0.16, 0, -0.3);
+                add("forearmR", -0.86 - recoil * 0.12, 0, 0);
+                add("handR", -0.2, 0, 0);
+                add("upperArmL", -0.86 + sway, 0, 0.46);
+                add("forearmL", -1.08 + sway, 0, -0.28);
+                add("handL", -0.12, 0, -0.2);
+                add("chest", -0.04 - recoil * 0.06, 0, 0);
+                add("spine", 0.02, 0, 0);
+            }
+            if (flinch > 0.001) {
+                flinch = Math.max(0, flinch - dt * 3.5);
+                const amount = Math.sin(flinch * 3.5) * 0.2;
+                add("spine", -amount * 0.8, 0, 0);
+                add("head", -amount * 0.5, 0, 0);
+            }
+            applyPose(0);
+        },
+        applyWindup() {
+            resetPose();
+            add("spine", -0.32, 0, 0);
+            add("chest", -0.12, 0, 0);
+            add("upperArmL", -2.0, 0, -0.25);
+            add("upperArmR", -2.0, 0, 0.25);
+            add("forearmL", -0.35, 0, 0);
+            add("forearmR", -0.35, 0, 0);
+            add("thighL", 0.16, 0, 0);
+            add("thighR", -0.16, 0, 0);
+            applyPose(0);
+        },
+        applyChargeRecover() {
+            resetPose();
+            add("spine", 0.25, 0, 0);
+            add("chest", 0.15, 0, 0);
+            add("upperArmL", 0.4, 0, -0.1);
+            add("upperArmR", 0.4, 0, 0.1);
+            add("forearmL", -0.3, 0, 0);
+            add("forearmR", -0.3, 0, 0);
+            applyPose(0);
         },
         setLocomotion(moveAmount, dt, grounded = true) {
             moveBlend += (Math.min(1, moveAmount) - moveBlend) * (1 - Math.exp(-10 * dt));
