@@ -75,6 +75,14 @@ const CAMERA_MODES = {
         upperBetaLimit: 86,
         screenOffsetX: -0.85,
     },
+    firstPerson: {
+        radius: 0.01,
+        lowerRadiusLimit: 0.01,
+        upperRadiusLimit: 0.01,
+        lowerBetaLimit: 20,
+        upperBetaLimit: 160,
+        screenOffsetX: 0,
+    },
 };
 const MAMMOTH_POSITION = { x: -45, z: 27 };
 let promptHoldUntil = 0;
@@ -200,6 +208,12 @@ export function createPc487App({ canvas, havok = null }) {
         toggleDebugLayer,
         teleportToVehicle,
         toggleNoclip,
+        toggleFirstPerson(next) {
+            return sceneState.toggleFirstPerson ? sceneState.toggleFirstPerson(next) : false;
+        },
+        get firstPerson() {
+            return Boolean(sceneState.playerController?.firstPerson);
+        },
         dispose,
     };
 }
@@ -229,6 +243,8 @@ function createScene(engine, canvas, havok = null) {
     camera.attachControl(canvas, true);
     camera.inputs.remove(camera.inputs.attached.keyboard);
     configureCameraPointerControls(camera, canvas);
+    camera.metadata.baseMinZ = camera.minZ;
+    camera.metadata.baseFov = camera.fov;
 
     const sun = new BABYLON.DirectionalLight(
         "sun",
@@ -270,9 +286,17 @@ function createScene(engine, canvas, havok = null) {
         traversalCourseController: null,
         gui2d: null,
         dispose: null,
+        firstPersonEye: null,
+        toggleFirstPerson: null,
         roads: [],
         buildings: [],
     };
+
+    const firstPersonEye = BABYLON.MeshBuilder.CreateBox("firstPersonEye", { size: 0.01 }, scene);
+    firstPersonEye.isVisible = false;
+    firstPersonEye.isPickable = false;
+    firstPersonEye.checkCollisions = false;
+    sceneState.firstPersonEye = firstPersonEye;
 
     sceneState.terrain = createTerrain(scene);
     sceneState.roads = createRiverCorridor(scene);
@@ -368,6 +392,7 @@ function createScene(engine, canvas, havok = null) {
     sceneState.dispose = createInteractionController(sceneState);
     sceneState.traversalCourseController = createTraversalCourseController(sceneState);
     sceneState.cameraRegionController = createCameraRegionController(sceneState);
+    sceneState.toggleFirstPerson = (next) => setFirstPersonView(sceneState, next);
     sceneState.gui2d = createGui2d(sceneState);
 
     return sceneState;
@@ -483,9 +508,36 @@ function getPedestrianCameraMode(playerMesh) {
     return playerMesh.position.x >= OVERWORLD_THRESHOLD_X ? "overworld" : "forest";
 }
 
+function setFirstPersonView(sceneState, next) {
+    if (sceneState.cutsceneSystem?.active) {
+        return sceneState.playerController.firstPerson;
+    }
+
+    const enabled = typeof next === "boolean" ? next : !sceneState.playerController.firstPerson;
+    sceneState.playerController.setFirstPerson(enabled);
+
+    const button = document.querySelector("#view-toggle");
+    if (button) {
+        button.setAttribute("aria-pressed", String(enabled));
+        button.textContent = enabled ? "3rd Person" : "1st Person";
+    }
+    const mobileButton = document.querySelector("#mobile-view");
+    if (mobileButton) {
+        mobileButton.setAttribute("aria-pressed", String(enabled));
+        mobileButton.textContent = enabled ? "3rd" : "1st";
+    }
+    updateInteractionPrompt(enabled ? "First-person view (V to switch back)" : "Third-person view", { holdMs: 1100 });
+    return enabled;
+}
+
 function createCameraRegionController(sceneState) {
     const observer = sceneState.scene.onBeforeRenderObservable.add(() => {
+        const camera = sceneState.camera;
+
         if (sceneState.cutsceneSystem?.active) {
+            if (camera.metadata?.fpActive) {
+                restoreThirdPersonCameraState(sceneState);
+            }
             return;
         }
 
@@ -495,22 +547,43 @@ function createCameraRegionController(sceneState) {
             updateGamepadCamera(sceneState);
         }
 
-        const aiming = sceneState.playerController.active
-            && sceneState.playerController.controlsEnabled
+        const player = sceneState.playerController;
+        const firstPersonActive = player.active
+            && player.firstPerson
+            && player.controlsEnabled
+            && !sceneState.vehicleController.active
+            && !sceneState.npcSystem.activeMount
+            && !sceneState.aircraftController.active;
+        const aiming = player.active
+            && player.controlsEnabled
             && isAiming()
             && !sceneState.vehicleController.active
-            && !sceneState.npcSystem.activeMount;
+            && !sceneState.npcSystem.activeMount
+            && !sceneState.aircraftController.active;
+
+        if (firstPersonActive) {
+            applyCameraMode(camera, "firstPerson");
+            updateFirstPersonCamera(sceneState, deltaSeconds);
+            if (aiming) {
+                updateAimCameraTrack(sceneState, deltaSeconds);
+            }
+            return;
+        }
+
+        if (camera.metadata?.fpActive) {
+            restoreThirdPersonCameraState(sceneState);
+        }
 
         if (aiming) {
-            applyCameraMode(sceneState.camera, "aim");
+            applyCameraMode(camera, "aim");
             updateAimCameraTrack(sceneState, deltaSeconds);
         } else if (sceneState.aircraftController.active) {
-            applyCameraMode(sceneState.camera, "aircraft");
+            applyCameraMode(camera, "aircraft");
             updateAircraftChaseCamera(sceneState.camera, sceneState.aircraftController.mesh, deltaSeconds);
         } else if (sceneState.vehicleController.active) {
-            applyCameraMode(sceneState.camera, "vehicle");
+            applyCameraMode(camera, "vehicle");
         } else if (sceneState.npcSystem.activeMount) {
-            applyCameraMode(sceneState.camera, "mount");
+            applyCameraMode(camera, "mount");
         } else {
             const target = sceneState.camera.lockedTarget ?? sceneState.playerController.mesh;
             applyCameraMode(sceneState.camera, target.position.x >= OVERWORLD_THRESHOLD_X ? "overworld" : "forest");
@@ -524,6 +597,77 @@ function createCameraRegionController(sceneState) {
             sceneState.scene.onBeforeRenderObservable.remove(observer);
         },
     };
+}
+
+function updateFirstPersonCamera(sceneState, deltaSeconds) {
+    const camera = sceneState.camera;
+    const metadata = camera.metadata ?? (camera.metadata = {});
+    const player = sceneState.playerController;
+    const mesh = player.mesh;
+    const model = mesh.metadata;
+    const eye = sceneState.firstPersonEye;
+
+    if (!metadata.fpActive) {
+        metadata.fpActive = true;
+        metadata.savedBeta = camera.beta;
+        camera.beta = Math.PI / 2;
+        camera.radius = 0.01;
+        camera.lockedTarget = eye;
+        camera.checkCollisions = false;
+        if (typeof metadata.baseMinZ === "number") {
+            camera.minZ = Math.min(metadata.baseMinZ, 0.05);
+        }
+    }
+
+    const root = model?.fallbackModel ?? model?.root;
+    const rootOffsetY = root?.position?.y ?? -1;
+    const rootScaleY = root?.scaling?.y ?? 1;
+    const eyeLocalY = rootOffsetY + 1.93 * rootScaleY;
+    const yaw = mesh.rotation.y;
+    eye.position.set(
+        mesh.position.x + Math.sin(yaw) * 0.06,
+        mesh.position.y + eyeLocalY,
+        mesh.position.z + Math.cos(yaw) * 0.06,
+    );
+    camera.radius = 0.01;
+    if (camera.targetScreenOffset) {
+        camera.targetScreenOffset.x = 0;
+        camera.targetScreenOffset.y = 0;
+    }
+    camera.checkCollisions = false;
+    const baseFov = typeof metadata.baseFov === "number" ? metadata.baseFov : camera.fov;
+    const targetFov = isAiming() ? baseFov * 0.82 : baseFov;
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-12 * deltaSeconds));
+}
+
+function restoreThirdPersonCameraState(sceneState) {
+    const camera = sceneState.camera;
+    const metadata = camera.metadata;
+    if (!metadata?.fpActive) {
+        return;
+    }
+    metadata.fpActive = false;
+    metadata.modeName = null;
+    metadata.radiusTarget = camera.radius;
+    metadata.screenOffsetTarget = 0.7;
+    camera.lowerRadiusLimit = 0.01;
+    camera.upperRadiusLimit = 60;
+    camera.lowerBetaLimit = BABYLON.Tools.ToRadians(15);
+    camera.upperBetaLimit = BABYLON.Tools.ToRadians(165);
+    camera.checkCollisions = true;
+    if (typeof metadata.baseMinZ === "number") {
+        camera.minZ = metadata.baseMinZ;
+    }
+    if (typeof metadata.baseFov === "number") {
+        camera.fov = metadata.baseFov;
+    }
+    if (typeof metadata.savedBeta === "number") {
+        camera.beta = metadata.savedBeta;
+        metadata.savedBeta = null;
+    }
+    if (camera.lockedTarget === sceneState.firstPersonEye) {
+        camera.lockedTarget = sceneState.playerController.mesh;
+    }
 }
 
 function updateAimCameraTrack(sceneState, deltaSeconds) {
@@ -925,6 +1069,10 @@ function createInteractionController(sceneState) {
     }
 
     function updateMobileVehicleButton() {
+        if (!sceneState.cutsceneSystem?.active && consumeGamepadButton(GAMEPAD_BUTTONS.r3)) {
+            sceneState.toggleFirstPerson?.();
+        }
+
         if (!sceneState.cutsceneSystem?.active && consumeGamepadButton(GAMEPAD_BUTTONS.triangle)) {
             useVehicleAction();
         }
@@ -977,7 +1125,14 @@ function createInteractionController(sceneState) {
     }
 
     function onKeyDown(event) {
-        if (event.code !== "KeyE" || event.repeat) {
+        if (event.repeat) {
+            return;
+        }
+        if (event.code === "KeyV") {
+            sceneState.toggleFirstPerson?.();
+            return;
+        }
+        if (event.code !== "KeyE") {
             return;
         }
 

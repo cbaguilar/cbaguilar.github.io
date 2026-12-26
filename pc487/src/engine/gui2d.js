@@ -59,8 +59,13 @@ function drawReticle(ctx, sceneState, width, height) {
     const scene = sceneState.scene;
     const camera = scene.activeCamera;
     const time = performance.now() / 1000;
+    const firstPerson = Boolean(sceneState.playerController?.firstPerson);
 
     if (!aiming) {
+        if (firstPerson) {
+            drawCrosshair(ctx, width / 2, height / 2);
+            return;
+        }
         const dotAlpha = COARSE_POINTER ? 0.8 : 0.45;
         ctx.save();
         ctx.fillStyle = `rgb(245 240 232 / ${dotAlpha})`;

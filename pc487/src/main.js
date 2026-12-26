@@ -4,6 +4,8 @@ const canvas = document.getElementById("render-canvas");
 const debugToggle = document.getElementById("debug-toggle");
 const debugTeleport = document.getElementById("debug-teleport");
 const debugNoclip = document.getElementById("debug-noclip");
+const viewToggle = document.getElementById("view-toggle");
+const mobileView = document.getElementById("mobile-view");
 const mobileTeleport = document.getElementById("mobile-teleport");
 
 

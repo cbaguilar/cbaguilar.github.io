@@ -121,14 +121,15 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
 
     state.cooldown = weapon.cooldown;
     state.shotsFired += 1;
+    const firstPerson = Boolean(playerController.firstPerson);
     let aimPoint = null;
     if (aiming) {
         if (state.aimLock && state.aimLock.point && !state.aimLock.npc.defeated) {
             aimPoint = state.aimLock.point.clone();
-        } else {
+        } else if (!firstPerson) {
             aimPoint = getCenterAimPoint(scene);
         }
-    } else if (shootRequest.pointer) {
+    } else if (!firstPerson && shootRequest.pointer) {
         aimPoint = getGroundAimPoint(scene, shootRequest.pointer.x, shootRequest.pointer.y);
     }
     const shooter = getActiveShooter({ scene, playerController, vehicleController, npcSystem, weapon, aimPoint });
@@ -312,6 +313,13 @@ function getActiveShooter({ scene, playerController, vehicleController, npcSyste
 function getPlayerAimDirection({ scene, playerController, origin, aimPoint, weapon }) {
     if (aimPoint) {
         return getShotVectorFromAimPoint({ mesh: playerController.mesh, origin, aimPoint }).direction;
+    }
+
+    if (playerController.firstPerson) {
+        const fpForward = scene.activeCamera?.getForwardRay().direction.clone();
+        if (fpForward && fpForward.lengthSquared() > 0.0001) {
+            return fpForward.normalize();
+        }
     }
 
     if (weapon.kind !== "ranged") {

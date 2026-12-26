@@ -139,7 +139,8 @@ h1 {
 
 #debug-toggle,
 #debug-teleport,
-#debug-noclip {
+#debug-noclip,
+#view-toggle {
     min-width: 84px;
     min-height: 42px;
     padding: 0 14px;
@@ -151,7 +152,8 @@ h1 {
 }
 
 #debug-toggle[aria-pressed="true"],
-#debug-noclip[aria-pressed="true"] {
+#debug-noclip[aria-pressed="true"],
+#view-toggle[aria-pressed="true"] {
     border-color: var(--accent);
     color: var(--accent);
 }
@@ -301,6 +303,32 @@ h1 {
 }
 
 #game-shell.is-driving #mobile-crouch {
+    display: none;
+}
+
+#mobile-view {
+    position: absolute;
+    left: 36px;
+    bottom: max(282px, calc(env(safe-area-inset-bottom) + 258px));
+    min-width: 104px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid rgb(245 240 232 / 28%);
+    border-radius: 8px;
+    background: rgb(22 24 27 / 78%);
+    color: var(--fg);
+    font-weight: 800;
+    z-index: 3;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+
+#mobile-view[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+#game-shell.is-driving #mobile-view {
     display: none;
 }
 
@@ -606,7 +634,8 @@ h1 {
 
     #debug-toggle,
     #debug-teleport,
-    #debug-noclip {
+    #debug-noclip,
+    #view-toggle {
         display: none;
     }
 

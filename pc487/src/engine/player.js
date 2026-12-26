@@ -25,12 +25,13 @@ const CROUCH_SPEED = 5.6;
 const CROUCH_HEIGHT = 1.25;
 
 export function createPlayerController({ scene, camera, collisionWorld, terrainWorld = null }) {
-    const mesh = createPlayerMesh(scene);
+    const mesh = createPlayerMesh(scene, camera);
     const input = createInputState();
     const movement = new BABYLON.Vector3();
     const desiredDirection = new BABYLON.Vector3();
     let active = true;
     let controlsEnabled = true;
+    let firstPerson = false;
     let noclip = false;
     let health = PLAYER_MAX_HEALTH;
     let damageFlash = 0;
@@ -53,7 +54,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         if (crouchToggle && active && controlsEnabled) {
             input.toggleCrouch();
         }
-        updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movement, desiredDirection, active, controlsEnabled, noclip, deltaSeconds });
+        updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movement, desiredDirection, active, controlsEnabled, noclip, deltaSeconds, firstPerson });
     });
 
     return {
@@ -72,10 +73,22 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
             mesh.metadata.recoil = Math.min(1.5, (mesh.metadata.recoil ?? 0) + 1);
         },
         getMuzzlePosition() {
-            return getMuzzlePosition(mesh);
+            return firstPerson
+                ? getFirstPersonMuzzlePosition(camera)
+                : getMuzzlePosition(mesh);
         },
         getThrowPosition() {
-            return getHandPosition(mesh);
+            return firstPerson
+                ? getFirstPersonThrowPosition(camera)
+                : getHandPosition(mesh);
+        },
+        get firstPerson() {
+            return firstPerson;
+        },
+        setFirstPerson(nextFirstPerson) {
+            firstPerson = Boolean(nextFirstPerson);
+            mesh.metadata.firstPerson = firstPerson;
+            syncPlayerVisuals(mesh);
         },
         facePoint(point) {
             facePoint(mesh, point);
@@ -83,6 +96,8 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         setActive(nextActive) {
             active = nextActive;
             mesh.setEnabled(nextActive);
+            mesh.metadata.playerActive = active;
+            syncPlayerVisuals(mesh);
             movement.copyFromFloats(0, 0, 0);
             if (!nextActive) {
                 mesh.metadata.verticalVelocity = 0;
@@ -91,6 +106,8 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         },
         setControlsEnabled(nextEnabled) {
             controlsEnabled = nextEnabled;
+            mesh.metadata.controlsEnabled = controlsEnabled;
+            syncPlayerVisuals(mesh);
             movement.copyFromFloats(0, 0, 0);
             if (!nextEnabled) mesh.metadata.verticalVelocity = 0;
         },
@@ -172,6 +189,24 @@ function getMuzzlePosition(playerMesh) {
     return muzzlePosition;
 }
 
+function getFirstPersonMuzzlePosition(camera) {
+    const forward = camera.getForwardRay().direction.clone().normalize();
+    const right = BABYLON.Vector3.Cross(BABYLON.Axis.Y, forward).normalize();
+    return camera.position
+        .add(forward.scale(0.65))
+        .add(right.scale(0.1))
+        .add(new BABYLON.Vector3(0, -0.08, 0));
+}
+
+function getFirstPersonThrowPosition(camera) {
+    const forward = camera.getForwardRay().direction.clone().normalize();
+    const right = BABYLON.Vector3.Cross(BABYLON.Axis.Y, forward).normalize();
+    return camera.position
+        .add(forward.scale(0.45))
+        .add(right.scale(0.18))
+        .add(new BABYLON.Vector3(0, -0.14, 0));
+}
+
 function getHandPosition(playerMesh) {
     const playerModel = playerMesh.metadata;
     const forward = new BABYLON.Vector3(Math.sin(playerMesh.rotation.y), 0, Math.cos(playerMesh.rotation.y));
@@ -242,7 +277,7 @@ async function optionalModelExists() {
     }
 }
 
-function createPlayerMesh(scene) {
+function createPlayerMesh(scene, camera) {
     const mesh = BABYLON.MeshBuilder.CreateBox(
         "playerProxy",
         {
@@ -253,12 +288,12 @@ function createPlayerMesh(scene) {
         scene,
     );
     mesh.visibility = 0;
-    mesh.metadata = createBlockHumanoid(scene, mesh);
+    mesh.metadata = createBlockHumanoid(scene, mesh, camera);
 
     return mesh;
 }
 
-function createBlockHumanoid(scene, parent) {
+function createBlockHumanoid(scene, parent, camera) {
     const playerRig = createRiggedHumanoid(scene, parent, {
         name: "player",
         formal: false,
@@ -285,6 +320,11 @@ function createBlockHumanoid(scene, parent) {
     rightHandSocket.parent = parent;
     rightHandSocket.position.set(0, 0.45, 0.1);
 
+    const viewmodelRoot = new BABYLON.TransformNode("playerViewmodelRoot", scene);
+    viewmodelRoot.parent = camera;
+    viewmodelRoot.position.set(0.25, -0.24, 0.6);
+    viewmodelRoot.setEnabled(false);
+
     return {
         ...playerRig,
         fallbackModel,
@@ -292,6 +332,11 @@ function createBlockHumanoid(scene, parent) {
         buttJigglePivot: null,
         buttMotion: { pitch: 0, roll: 0, pitchVelocity: 0, rollVelocity: 0 },
         rightHandSocket,
+        viewmodelRoot,
+        viewmodelMesh: null,
+        firstPerson: false,
+        playerActive: true,
+        controlsEnabled: true,
         socketPitch: 0,
         equippedMesh: null,
         walkTime: 0,
@@ -304,6 +349,28 @@ function createBlockHumanoid(scene, parent) {
         aimPitchTarget: 0,
         importedModelRoot: null,
     };
+}
+
+function syncPlayerVisuals(playerMeshOrModel) {
+    const model = playerMeshOrModel?.metadata ?? playerMeshOrModel;
+    if (!model || !("viewmodelRoot" in model)) {
+        return;
+    }
+    const firstPerson = Boolean(model.firstPerson);
+    const fpOnFoot = firstPerson && model.playerActive && model.controlsEnabled;
+    const showBody = !fpOnFoot;
+    if (model.root) {
+        model.root.setEnabled(showBody && !model.importedModelRoot);
+    }
+    if (model.importedModelRoot) {
+        model.importedModelRoot.setEnabled(showBody);
+    }
+    if (model.equippedMesh) {
+        model.equippedMesh.setEnabled(showBody);
+    }
+    if (model.viewmodelRoot) {
+        model.viewmodelRoot.setEnabled(fpOnFoot && Boolean(model.viewmodelMesh));
+    }
 }
 
 function updatePlayerHandSocket(playerMesh) {
@@ -319,6 +386,21 @@ function updatePlayerHandSocket(playerMesh) {
         root.position.z + bone.z * root.scaling.z,
     );
     model.rightHandSocket.rotation.x = model.socketPitch;
+
+    if (model.viewmodelRoot?.isEnabled()) {
+        const recoil = model.recoil ?? 0;
+        const idleTime = model.idleTime ?? 0;
+        model.viewmodelRoot.position.set(
+            0.25 + Math.sin(idleTime * 0.7) * 0.006,
+            -0.24 + Math.sin(idleTime * 1.55) * 0.004 - recoil * 0.008,
+            0.6 - recoil * 0.045,
+        );
+        model.viewmodelRoot.rotation.set(
+            -recoil * 0.07 + Math.sin(idleTime * 1.55) * 0.006,
+            Math.sin(idleTime * 0.7) * 0.01,
+            0,
+        );
+    }
 }
 
 function equipItem({ scene, playerModel, itemId }) {
@@ -330,23 +412,71 @@ function equipItem({ scene, playerModel, itemId }) {
         playerModel.equippedMesh.dispose(false, true);
         playerModel.equippedMesh = null;
     }
+    if (playerModel.viewmodelMesh) {
+        playerModel.viewmodelMesh.dispose(false, true);
+        playerModel.viewmodelMesh = null;
+    }
 
     if (!["pistol", "ak", "stick", "rock"].includes(itemId)) {
+        syncPlayerVisuals(playerModel);
         return;
     }
 
-    const item = itemId === "pistol"
-        ? createEquippedGunMesh(scene)
-        : itemId === "ak"
-            ? createEquippedAkMesh(scene)
-            : itemId === "rock"
-                ? createEquippedRockMesh(scene)
-                : createEquippedStickMesh(scene);
+    const item = createEquippedItemMesh(scene, itemId);
     item.parent = playerModel.rightHandSocket;
     item.position.set(0.02, itemId === "rock" ? -0.34 : -0.04, itemId === "rock" ? 0.08 : 0.16);
     item.rotation.y = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 4 : -18);
     item.rotation.z = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 0 : -32);
     playerModel.equippedMesh = item;
+
+    if (playerModel.viewmodelRoot) {
+        const viewmodel = createViewmodelMesh(scene, itemId);
+        viewmodel.parent = playerModel.viewmodelRoot;
+        playerModel.viewmodelMesh = viewmodel;
+    }
+    syncPlayerVisuals(playerModel);
+}
+
+function createEquippedItemMesh(scene, itemId) {
+    if (itemId === "pistol") return createEquippedGunMesh(scene);
+    if (itemId === "ak") return createEquippedAkMesh(scene);
+    if (itemId === "rock") return createEquippedRockMesh(scene);
+    return createEquippedStickMesh(scene);
+}
+
+function createViewmodelMesh(scene, itemId) {
+    const mesh = createEquippedItemMesh(scene, itemId);
+    mesh.name = `viewmodel${itemId}`;
+    mesh.isPickable = false;
+    if (itemId === "pistol") {
+        mesh.rotation.set(0, BABYLON.Tools.ToRadians(-5), 0);
+        mesh.scaling.setAll(0.34);
+        mesh.position.set(0, 0, 0.05);
+    } else if (itemId === "ak") {
+        mesh.rotation.set(0, BABYLON.Tools.ToRadians(-4), 0);
+        mesh.scaling.setAll(0.24);
+        mesh.position.set(0, -0.02, 0.12);
+    } else if (itemId === "rock") {
+        mesh.rotation.set(0, 0, 0);
+        mesh.scaling.setAll(0.5);
+        mesh.position.set(0, 0.02, 0.02);
+    } else {
+        mesh.rotation.set(BABYLON.Tools.ToRadians(82), 0, BABYLON.Tools.ToRadians(-12));
+        mesh.scaling.setAll(0.55);
+        mesh.position.set(0, 0.09, 0.2);
+    }
+    const liftMaterial = (material) => {
+        if (!material || !material.diffuseColor || material.metadata?.viewmodelLit) return;
+        material.metadata = { ...(material.metadata ?? {}), viewmodelLit: true };
+        material.diffuseColor = material.diffuseColor.add(new BABYLON.Color3(0.14, 0.14, 0.15));
+        material.emissiveColor = material.diffuseColor.scale(0.22);
+        material.specularColor = new BABYLON.Color3(0.28, 0.28, 0.3);
+    };
+    if (mesh.material) liftMaterial(mesh.material);
+    for (const child of mesh.getChildMeshes?.() ?? []) {
+        liftMaterial(child.material);
+    }
+    return mesh;
 }
 
 function createInputState() {
@@ -427,7 +557,7 @@ function createInputState() {
     };
 }
 
-function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movement, desiredDirection, active, controlsEnabled, noclip, deltaSeconds }) {
+function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movement, desiredDirection, active, controlsEnabled, noclip, deltaSeconds, firstPerson = false }) {
     if (!active) {
         return;
     }
@@ -457,7 +587,10 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
     desiredDirection.addInPlace(cameraRight.scale(input.right));
     const inputAmount = Math.min(desiredDirection.length(), 1);
 
-    if (aiming) {
+    if (firstPerson) {
+        // In first person the body always follows the camera yaw; WASD strafes.
+        mesh.rotation.y = Math.atan2(cameraForward.x, cameraForward.z);
+    } else if (aiming) {
         // Face the aim direction and strafe with WASD, like a third-person shooter.
         const aimTarget = getAimTarget();
         if (aimTarget) {
