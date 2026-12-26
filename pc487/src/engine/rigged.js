@@ -372,3 +372,48 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
         resetPose,
     };
 }
+
+export function createRiggedRagdoll(model) {
+    const scene = model?.mesh?.getScene?.();
+    if (!scene || !scene.getPhysicsEngine?.() || typeof BABYLON.Ragdoll !== "function") {
+        return null;
+    }
+
+    const BALL = BABYLON.PhysicsConstraintType?.BALL_AND_SOCKET ?? 1;
+    const Y = BABYLON.Axis?.Y ?? new BABYLON.Vector3(0, 1, 0);
+    const config = [
+        { bone: "hips", width: 0.68, height: 0.36, depth: 0.42, mass: 6, joint: BALL },
+        { bone: "spine", width: 0.66, height: 0.32, depth: 0.38, mass: 3, joint: BALL, boxOffset: 0.02, boneOffsetAxis: Y },
+        { bone: "chest", width: 0.78, height: 0.46, depth: 0.42, mass: 4, joint: BALL, boxOffset: 0.04, boneOffsetAxis: Y },
+        { bone: "neck", width: 0.22, height: 0.18, depth: 0.2, mass: 0.8, joint: BALL },
+        { bone: "head", width: 0.55, height: 0.68, depth: 0.52, mass: 1.8, joint: BALL, boxOffset: 0.18, boneOffsetAxis: Y },
+        { bone: "upperArmL", width: 0.24, height: 0.44, depth: 0.27, mass: 0.8, joint: BALL, boxOffset: -0.19, boneOffsetAxis: Y },
+        { bone: "forearmL", width: 0.23, height: 0.4, depth: 0.25, mass: 0.7, joint: BALL, boxOffset: -0.19, boneOffsetAxis: Y },
+        { bone: "handL", width: 0.23, height: 0.24, depth: 0.24, mass: 0.4, joint: BALL, boxOffset: -0.01, boneOffsetAxis: Y },
+        { bone: "upperArmR", width: 0.24, height: 0.44, depth: 0.27, mass: 0.8, joint: BALL, boxOffset: -0.19, boneOffsetAxis: Y },
+        { bone: "forearmR", width: 0.23, height: 0.4, depth: 0.25, mass: 0.7, joint: BALL, boxOffset: -0.19, boneOffsetAxis: Y },
+        { bone: "handR", width: 0.23, height: 0.24, depth: 0.24, mass: 0.4, joint: BALL, boxOffset: -0.01, boneOffsetAxis: Y },
+        { bone: "thighL", width: 0.31, height: 0.44, depth: 0.33, mass: 1.2, joint: BALL, boxOffset: -0.2, boneOffsetAxis: Y },
+        { bone: "shinL", width: 0.28, height: 0.4, depth: 0.3, mass: 1, joint: BALL, boxOffset: -0.19, boneOffsetAxis: Y },
+        { bone: "footL", width: 0.33, height: 0.18, depth: 0.46, mass: 0.6, joint: BALL, boxOffset: -0.03, boneOffsetAxis: Y },
+        { bone: "thighR", width: 0.31, height: 0.44, depth: 0.33, mass: 1.2, joint: BALL, boxOffset: -0.2, boneOffsetAxis: Y },
+        { bone: "shinR", width: 0.28, height: 0.4, depth: 0.3, mass: 1, joint: BALL, boxOffset: -0.19, boneOffsetAxis: Y },
+        { bone: "footR", width: 0.33, height: 0.18, depth: 0.46, mass: 0.6, joint: BALL, boxOffset: -0.03, boneOffsetAxis: Y },
+    ];
+
+    try {
+        const ragdoll = new BABYLON.Ragdoll(model.skeleton, model.mesh, config);
+        model.ragdoll = ragdoll;
+        return ragdoll;
+    } catch (error) {
+        console.warn("Havok ragdoll creation failed; using procedural fallback.", error);
+        return null;
+    }
+}
+
+export function disposeRiggedRagdoll(model) {
+    if (model?.ragdoll) {
+        model.ragdoll.dispose();
+        model.ragdoll = null;
+    }
+}

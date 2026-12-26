@@ -79,7 +79,7 @@ const CAMERA_MODES = {
 const MAMMOTH_POSITION = { x: -45, z: 27 };
 let promptHoldUntil = 0;
 
-export function createPc487App({ canvas }) {
+export function createPc487App({ canvas, havok = null }) {
     if (!canvas) {
         throw new Error("PC487 requires a canvas element.");
     }
@@ -94,7 +94,7 @@ export function createPc487App({ canvas }) {
         antialias: true,
     });
 
-    const sceneState = createScene(engine, canvas);
+    const sceneState = createScene(engine, canvas, havok);
     const { scene } = sceneState;
     let debugVisible = false;
 
@@ -204,7 +204,7 @@ export function createPc487App({ canvas }) {
     };
 }
 
-function createScene(engine, canvas) {
+function createScene(engine, canvas, havok = null) {
     const scene = new BABYLON.Scene(engine);
     scene.clearColor = new BABYLON.Color4(0.56, 0.72, 0.87, 1);
     scene.collisionsEnabled = true;
@@ -262,6 +262,7 @@ function createScene(engine, canvas) {
         cameraRegionController: null,
         collisionWorld: null,
         terrain: null,
+        physicsEnabled: false,
         mammoth: null,
         tweakerShed: null,
         fenceSystem: null,
@@ -285,6 +286,16 @@ function createScene(engine, canvas) {
     ];
     sceneState.traversalCourse = createTraversalCourse(scene);
     sceneState.collisionWorld = createCollisionWorld(sceneState.buildings);
+    if (havok) {
+        try {
+            scene.enablePhysics(new BABYLON.Vector3(0, -9.81, 0), new BABYLON.HavokPlugin(true, havok));
+            setupPhysicsWorld(scene, sceneState.buildings);
+            sceneState.physicsEnabled = true;
+        } catch (error) {
+            console.warn("Havok physics setup failed; using procedural ragdolls.", error);
+            sceneState.physicsEnabled = false;
+        }
+    }
     sceneState.audioSystem = createAudioSystem();
     const terrainWorld = {
         getHeightAt(position) {
@@ -771,6 +782,38 @@ function updateCashHud(cash) {
     const cashSlot = document.querySelector("#cash-slot");
     if (cashSlot) {
         cashSlot.textContent = `Cash: $${cash}`;
+    }
+}
+
+function setupPhysicsWorld(scene, blockers) {
+    if (!scene.getPhysicsEngine()) {
+        return;
+    }
+
+    const ground = BABYLON.MeshBuilder.CreateBox("physicsGround", { width: 260, height: 1, depth: 260 }, scene);
+    ground.position.set(0, -0.5, 0);
+    ground.visibility = 0;
+    ground.isPickable = false;
+    new BABYLON.PhysicsAggregate(ground, BABYLON.PhysicsShapeType.BOX, { mass: 0, restitution: 0.08, friction: 0.85 }, scene);
+
+    for (const blocker of blockers) {
+        if (!blocker?.size) {
+            continue;
+        }
+        const height = blocker.size.height ?? 2;
+        if (!Number.isFinite(height) || height <= 0) {
+            continue;
+        }
+        const box = BABYLON.MeshBuilder.CreateBox("physicsBlock", {
+            width: blocker.size.width ?? 1,
+            depth: blocker.size.depth ?? 1,
+            height,
+        }, scene);
+        const baseY = blocker.position?.y ?? 0;
+        box.position.set(blocker.position?.x ?? 0, baseY + height / 2, blocker.position?.z ?? 0);
+        box.visibility = 0;
+        box.isPickable = false;
+        new BABYLON.PhysicsAggregate(box, BABYLON.PhysicsShapeType.BOX, { mass: 0, restitution: 0.05, friction: 0.8 }, scene);
     }
 }
 

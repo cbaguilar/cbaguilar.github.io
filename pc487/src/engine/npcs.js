@@ -1,7 +1,7 @@
 import { getGamepadMoveInput } from "./gamepad.js";
 import { createAk47Mesh, MAFIA_GUARDS } from "./mafia.js";
 import { mergeLocalChildrenByMaterial } from "./merge.js";
-import { createRiggedHumanoid } from "./rigged.js";
+import { createRiggedHumanoid, createRiggedRagdoll, disposeRiggedRagdoll } from "./rigged.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 import { TWEAKER_GUYS } from "./tweakers.js";
 
@@ -1368,6 +1368,20 @@ function initNpcRagdoll(npc, direction = null) {
     const forwardComponent = dx * fx + dz * fz;
     const rightComponent = dx * rx + dz * rz;
 
+    let nativeRagdoll = null;
+    if (npc.model?.isRigged) {
+        nativeRagdoll = createRiggedRagdoll(npc.model);
+        if (nativeRagdoll) {
+            nativeRagdoll.ragdoll();
+            const rootBody = nativeRagdoll.getAggregate(-1)?.body;
+            if (rootBody) {
+                const impulse = new BABYLON.Vector3(dx * 22, 4.5, dz * 22);
+                const point = rootBody.transformNode?.position?.clone?.() ?? BABYLON.Vector3.Zero();
+                rootBody.applyImpulse(impulse, point);
+            }
+        }
+    }
+
     npc.model.root.rotationQuaternion = null;
     npc.model.root.rotation.set(0, 0, 0);
     npc.ragdoll = {
@@ -1382,6 +1396,7 @@ function initNpcRagdoll(npc, direction = null) {
         limbPhase: Math.random() * Math.PI * 2,
         settled: false,
         respawnTimer: npc.behavior === "tweaker" ? 14 : 0,
+        nativeRagdoll,
     };
 }
 
@@ -1389,6 +1404,16 @@ function updateRagdollNpc(npc, collisionWorld, deltaSeconds) {
     const dt = Math.min(deltaSeconds, 0.05);
     const r = npc.ragdoll;
     r.time += dt;
+
+    if (r.nativeRagdoll) {
+        if (npc.behavior === "tweaker") {
+            r.respawnTimer -= dt;
+            if (r.respawnTimer <= 0) {
+                resetTweakerNpc(npc);
+            }
+        }
+        return;
+    }
 
     r.fallVelocity += ((1 - r.fall) * 125 - r.fallVelocity * 15) * dt;
     r.fall += r.fallVelocity * dt;
@@ -1518,6 +1543,10 @@ function resetTweakerNpc(npc) {
     npc.defeated = false;
     npc.alerted = false;
     npc.flinchTime = 0;
+    if (npc.ragdoll?.nativeRagdoll) {
+        npc.ragdoll.nativeRagdoll.dispose();
+    }
+    disposeRiggedRagdoll(npc.model);
     npc.ragdoll = null;
     npc.velocity.copyFromFloats(0, 0, 0);
     npc.proxy.position.copyFrom(npc.homePosition);

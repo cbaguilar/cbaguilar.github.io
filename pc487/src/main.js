@@ -51,34 +51,49 @@ window.visualViewport?.addEventListener("resize", () => {
     window.dispatchEvent(new Event("resize"));
 });
 
-const app = createPc487App({ canvas });
-app.start();
+async function boot() {
+    let havok = null;
+    if (typeof HavokPhysics === "function") {
+        try {
+            havok = await HavokPhysics({
+                locateFile: (file) => `vendor/havok/${file}`,
+            });
+        } catch (error) {
+            console.warn("Havok failed to load; ragdolls will use the procedural fallback.", error);
+        }
+    }
 
-if (new URLSearchParams(window.location.search).has("smoke")) {
-    window.__pc487 = app;
+    const app = createPc487App({ canvas, havok });
+    app.start();
+
+    if (new URLSearchParams(window.location.search).has("smoke")) {
+        window.__pc487 = app;
+    }
+
+    debugToggle.addEventListener("click", async () => {
+        const isVisible = await app.toggleDebugLayer();
+        debugToggle.setAttribute("aria-pressed", String(isVisible));
+    });
+
+    function teleportToTruck(event) {
+        event?.preventDefault();
+        event?.stopPropagation();
+        app.teleportToVehicle();
+    }
+
+    debugTeleport?.addEventListener("pointerdown", teleportToTruck);
+    debugTeleport?.addEventListener("click", teleportToTruck);
+    mobileTeleport?.addEventListener("pointerdown", teleportToTruck);
+    mobileTeleport?.addEventListener("click", teleportToTruck);
+
+    debugNoclip?.addEventListener("click", () => {
+        const enabled = app.toggleNoclip();
+        debugNoclip.setAttribute("aria-pressed", String(enabled));
+    });
+
+    window.addEventListener("beforeunload", () => {
+        app.dispose();
+    });
 }
 
-debugToggle.addEventListener("click", async () => {
-    const isVisible = await app.toggleDebugLayer();
-    debugToggle.setAttribute("aria-pressed", String(isVisible));
-});
-
-function teleportToTruck(event) {
-    event?.preventDefault();
-    event?.stopPropagation();
-    app.teleportToVehicle();
-}
-
-debugTeleport?.addEventListener("pointerdown", teleportToTruck);
-debugTeleport?.addEventListener("click", teleportToTruck);
-mobileTeleport?.addEventListener("pointerdown", teleportToTruck);
-mobileTeleport?.addEventListener("click", teleportToTruck);
-
-debugNoclip?.addEventListener("click", () => {
-    const enabled = app.toggleNoclip();
-    debugNoclip.setAttribute("aria-pressed", String(enabled));
-});
-
-window.addEventListener("beforeunload", () => {
-    app.dispose();
-});
+boot();
