@@ -2,23 +2,23 @@ const BOUNDS = { minX: -1.02, maxX: 1.02, minY: -0.06, maxY: 2.52, minZ: -0.52, 
 const CELL = 0.068;
 
 const BONE_SEGMENTS = [
-    { name: "hips", a: [0, 0.84, 0], b: [0, 1.05, 0], r: 0.22 },
-    { name: "spine", a: [0, 1.05, 0], b: [0, 1.3, 0], r: 0.22 },
-    { name: "chest", a: [0, 1.3, 0], b: [0, 1.66, 0], r: 0.24 },
-    { name: "neck", a: [0, 1.62, 0], b: [0, 1.76, 0], r: 0.12 },
-    { name: "head", a: [0, 1.78, 0], b: [0, 2.25, 0], r: 0.27 },
-    { name: "upperArmL", a: [-0.64, 1.5, 0], b: [-0.64, 1.14, 0], r: 0.15 },
-    { name: "forearmL", a: [-0.64, 1.14, 0], b: [-0.64, 0.78, 0], r: 0.13 },
-    { name: "handL", a: [-0.64, 0.78, 0], b: [-0.64, 0.64, 0], r: 0.11 },
-    { name: "upperArmR", a: [0.64, 1.5, 0], b: [0.64, 1.14, 0], r: 0.15 },
-    { name: "forearmR", a: [0.64, 1.14, 0], b: [0.64, 0.78, 0], r: 0.13 },
-    { name: "handR", a: [0.64, 0.78, 0], b: [0.64, 0.64, 0], r: 0.11 },
-    { name: "thighL", a: [-0.22, 0.94, 0], b: [-0.22, 0.52, 0], r: 0.17 },
-    { name: "shinL", a: [-0.22, 0.52, 0], b: [-0.22, 0.14, 0], r: 0.13 },
-    { name: "footL", a: [-0.22, 0.12, 0], b: [-0.22, 0.1, 0.3], r: 0.12 },
-    { name: "thighR", a: [0.22, 0.94, 0], b: [0.22, 0.52, 0], r: 0.17 },
-    { name: "shinR", a: [0.22, 0.52, 0], b: [0.22, 0.14, 0], r: 0.13 },
-    { name: "footR", a: [0.22, 0.12, 0], b: [0.22, 0.1, 0.3], r: 0.12 },
+    { name: "hips", a: [0, 0.84, 0], b: [0, 1.05, 0], r: 0.21 },
+    { name: "spine", a: [0, 1.05, 0], b: [0, 1.3, 0], r: 0.21 },
+    { name: "chest", a: [0, 1.3, 0], b: [0, 1.56, 0], r: 0.22 },
+    { name: "neck", a: [0, 1.6, 0], b: [0, 1.82, 0.01], r: 0.088 },
+    { name: "head", a: [0, 1.82, 0.01], b: [0, 2.24, 0], r: 0.24 },
+    { name: "upperArmL", a: [-0.56, 1.5, 0], b: [-0.56, 1.14, 0], r: 0.122 },
+    { name: "forearmL", a: [-0.56, 1.14, 0], b: [-0.55, 0.78, 0], r: 0.105 },
+    { name: "handL", a: [-0.55, 0.78, 0], b: [-0.55, 0.64, 0.01], r: 0.092 },
+    { name: "upperArmR", a: [0.56, 1.5, 0], b: [0.56, 1.14, 0], r: 0.122 },
+    { name: "forearmR", a: [0.56, 1.14, 0], b: [0.55, 0.78, 0], r: 0.105 },
+    { name: "handR", a: [0.55, 0.78, 0], b: [0.55, 0.64, 0.01], r: 0.092 },
+    { name: "thighL", a: [-0.2, 0.92, 0], b: [-0.2, 0.52, 0], r: 0.152 },
+    { name: "shinL", a: [-0.2, 0.52, 0], b: [-0.19, 0.14, 0], r: 0.115 },
+    { name: "footL", a: [-0.19, 0.09, 0], b: [-0.19, 0.085, 0.28], r: 0.1 },
+    { name: "thighR", a: [0.2, 0.92, 0], b: [0.2, 0.52, 0], r: 0.152 },
+    { name: "shinR", a: [0.2, 0.52, 0], b: [0.19, 0.14, 0], r: 0.115 },
+    { name: "footR", a: [0.19, 0.09, 0], b: [0.19, 0.085, 0.28], r: 0.1 },
 ];
 
 const BONE_INDEX = {};
@@ -59,51 +59,51 @@ function sdEllipsoid(px, py, pz, cx, cy, cz, rx, ry, rz) {
 
 function bodySdfs(px, py, pz) {
     const legL = Math.min(
-        sdCapsule(px, py, pz, -0.22, 0.93, 0, -0.22, 0.52, 0, 0.17),
-        sdCapsule(px, py, pz, -0.22, 0.52, 0, -0.22, 0.14, 0, 0.132),
-        sdEllipsoid(px, py, pz, -0.22, 0.088, 0.1, 0.14, 0.098, 0.255),
+        sdCapsule(px, py, pz, -0.2, 0.92, 0, -0.2, 0.52, 0, 0.155),
+        sdCapsule(px, py, pz, -0.2, 0.52, 0, -0.19, 0.14, 0, 0.118),
+        sdEllipsoid(px, py, pz, -0.19, 0.082, 0.095, 0.125, 0.092, 0.235),
     );
     const legR = Math.min(
-        sdCapsule(px, py, pz, 0.22, 0.93, 0, 0.22, 0.52, 0, 0.17),
-        sdCapsule(px, py, pz, 0.22, 0.52, 0, 0.22, 0.14, 0, 0.132),
-        sdEllipsoid(px, py, pz, 0.22, 0.088, 0.1, 0.14, 0.098, 0.255),
+        sdCapsule(px, py, pz, 0.2, 0.92, 0, 0.2, 0.52, 0, 0.155),
+        sdCapsule(px, py, pz, 0.2, 0.52, 0, 0.19, 0.14, 0, 0.118),
+        sdEllipsoid(px, py, pz, 0.19, 0.082, 0.095, 0.125, 0.092, 0.235),
     );
     const armL = Math.min(
-        sdCapsule(px, py, pz, -0.44, 1.52, 0, -0.64, 1.48, 0, 0.155),
-        sdCapsule(px, py, pz, -0.64, 1.5, 0, -0.64, 1.14, 0, 0.15),
-        sdCapsule(px, py, pz, -0.64, 1.14, 0, -0.64, 0.78, 0, 0.132),
-        sdEllipsoid(px, py, pz, -0.64, 0.71, 0.015, 0.115, 0.135, 0.125),
+        sdCapsule(px, py, pz, -0.3, 1.53, 0, -0.5, 1.49, 0, 0.132),
+        sdCapsule(px, py, pz, -0.55, 1.5, 0, -0.56, 1.14, 0, 0.122),
+        sdCapsule(px, py, pz, -0.56, 1.14, 0, -0.55, 0.78, 0, 0.105),
+        sdEllipsoid(px, py, pz, -0.55, 0.71, 0.02, 0.088, 0.125, 0.105),
     );
     const armR = Math.min(
-        sdCapsule(px, py, pz, 0.44, 1.52, 0, 0.64, 1.48, 0, 0.155),
-        sdCapsule(px, py, pz, 0.64, 1.5, 0, 0.64, 1.14, 0, 0.15),
-        sdCapsule(px, py, pz, 0.64, 1.14, 0, 0.64, 0.78, 0, 0.132),
-        sdEllipsoid(px, py, pz, 0.64, 0.71, 0.015, 0.115, 0.135, 0.125),
+        sdCapsule(px, py, pz, 0.3, 1.53, 0, 0.5, 1.49, 0, 0.132),
+        sdCapsule(px, py, pz, 0.55, 1.5, 0, 0.56, 1.14, 0, 0.122),
+        sdCapsule(px, py, pz, 0.56, 1.14, 0, 0.55, 0.78, 0, 0.105),
+        sdEllipsoid(px, py, pz, 0.55, 0.71, 0.02, 0.088, 0.125, 0.105),
     );
-    const pelvis = sdEllipsoid(px, py, pz, 0, 0.94, 0, 0.35, 0.27, 0.235);
-    const waist = sdEllipsoid(px, py, pz, 0, 1.17, 0, 0.38, 0.26, 0.245);
-    const chest = sdEllipsoid(px, py, pz, 0, 1.45, 0, 0.43, 0.31, 0.255);
-    const shoulders = sdEllipsoid(px, py, pz, 0, 1.6, 0, 0.37, 0.19, 0.215);
-    const torso = smoothMin(smoothMin(smoothMin(pelvis, waist, 0.08), chest, 0.08), shoulders, 0.07);
-    const neck = sdCapsule(px, py, pz, 0, 1.62, 0, 0, 1.78, 0, 0.112);
+    const pelvis = sdEllipsoid(px, py, pz, 0, 0.93, 0, 0.29, 0.23, 0.205);
+    const waist = sdEllipsoid(px, py, pz, 0, 1.15, 0, 0.3, 0.24, 0.205);
+    const chest = sdEllipsoid(px, py, pz, 0, 1.4, 0, 0.345, 0.26, 0.22);
+    const shoulders = sdEllipsoid(px, py, pz, 0, 1.54, 0, 0.28, 0.115, 0.18);
+    const torso = smoothMin(smoothMin(smoothMin(pelvis, waist, 0.07), chest, 0.075), shoulders, 0.06);
+    const neck = sdCapsule(px, py, pz, 0, 1.6, 0.005, 0, 1.83, 0.018, 0.086);
     const head = smoothMin(
-        sdEllipsoid(px, py, pz, 0, 1.95, 0.005, 0.27, 0.305, 0.25),
-        sdEllipsoid(px, py, pz, 0, 1.8, 0.035, 0.2, 0.16, 0.2),
-        0.05,
+        sdEllipsoid(px, py, pz, 0, 1.965, 0.005, 0.255, 0.295, 0.24),
+        sdEllipsoid(px, py, pz, 0, 1.835, 0.03, 0.175, 0.135, 0.175),
+        0.045,
     );
-    const hair = sdEllipsoid(px, py, pz, 0, 2.12, -0.03, 0.29, 0.225, 0.27);
+    const hair = sdEllipsoid(px, py, pz, 0, 2.12, -0.03, 0.275, 0.215, 0.255);
     return { legL, legR, armL, armR, torso, neck, head, hair };
 }
 
 function bodySdf(px, py, pz) {
     const s = bodySdfs(px, py, pz);
-    let d = smoothMin(s.torso, s.head, 0.07);
-    d = smoothMin(d, s.neck, 0.05);
-    d = smoothMin(d, s.hair, 0.035);
-    d = smoothMin(d, s.armL, 0.09);
-    d = smoothMin(d, s.armR, 0.09);
-    d = smoothMin(d, s.legL, 0.07);
-    d = smoothMin(d, s.legR, 0.07);
+    let d = smoothMin(s.torso, s.neck, 0.032);
+    d = smoothMin(d, s.head, 0.032);
+    d = smoothMin(d, s.hair, 0.03);
+    d = smoothMin(d, s.armL, 0.05);
+    d = smoothMin(d, s.armR, 0.05);
+    d = smoothMin(d, s.legL, 0.05);
+    d = smoothMin(d, s.legR, 0.05);
     return d;
 }
 
@@ -146,15 +146,15 @@ function classifyRegion(px, py, pz) {
     }
     if (best === "armL" || best === "armR") {
         const side = best === "armL" ? -1 : 1;
-        const x = side * 0.64;
-        const hand = sdEllipsoid(px, py, pz, x, 0.71, 0.015, 0.125, 0.145, 0.135);
+        const x = side * 0.55;
+        const hand = sdEllipsoid(px, py, pz, x, 0.71, 0.02, 0.1, 0.135, 0.115);
         if (hand < 0.025) {
             return best === "armL" ? "handL" : "handR";
         }
     }
     if (best === "legL" || best === "legR") {
         const side = best === "legL" ? -1 : 1;
-        const foot = sdEllipsoid(px, py, pz, side * 0.22, 0.088, 0.1, 0.15, 0.11, 0.265);
+        const foot = sdEllipsoid(px, py, pz, side * 0.19, 0.082, 0.095, 0.135, 0.105, 0.245);
         if (foot < 0.03) {
             return "foot";
         }

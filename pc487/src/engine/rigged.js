@@ -6,10 +6,10 @@ const BONE_DEFS = [
     { name: "chest", parent: "spine", position: [0, 0.24, 0] },
     { name: "neck", parent: "chest", position: [0, 0.24, 0] },
     { name: "head", parent: "neck", position: [0, 0.14, 0] },
-    { name: "upperArmL", parent: "chest", position: [-0.62, 0.1, 0] },
+    { name: "upperArmL", parent: "chest", position: [-0.56, 0.1, 0] },
     { name: "forearmL", parent: "upperArmL", position: [0, -0.4, 0] },
     { name: "handL", parent: "forearmL", position: [0, -0.36, 0] },
-    { name: "upperArmR", parent: "chest", position: [0.62, 0.1, 0] },
+    { name: "upperArmR", parent: "chest", position: [0.56, 0.1, 0] },
     { name: "forearmR", parent: "upperArmR", position: [0, -0.4, 0] },
     { name: "handR", parent: "forearmR", position: [0, -0.36, 0] },
     { name: "thighL", parent: "hips", position: [-0.22, -0.03, 0] },
@@ -280,10 +280,10 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
     addBox("head", [-0.12, 2.045, 0.255], [0.125, 0.034, 0.03], colors.hair, -0.12);
     addBox("head", [0.12, 2.045, 0.255], [0.125, 0.034, 0.03], colors.hair, 0.12);
     addEllipsoid("head", [0, 1.92, 0.268], [0.045, 0.075, 0.05], colors.skin, 8, 5);
-    addBox("head", [0, 1.77, 0.252], zombie ? [0.26, 0.12, 0.03] : [0.2, 0.04, 0.035], zombie ? colors.shirt : colors.shoes);
+    addBox("head", [0, 1.8, 0.218], zombie ? [0.26, 0.12, 0.03] : [0.2, 0.04, 0.035], zombie ? colors.shirt : colors.shoes);
     if (zombie) {
-        addEllipsoid("head", [-0.12, 1.985, 0.275], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
-        addEllipsoid("head", [0.12, 1.985, 0.275], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
+        addEllipsoid("head", [-0.12, 1.985, 0.255], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
+        addEllipsoid("head", [0.12, 1.985, 0.255], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
     }
     if (messyHair) {
         addBox("head", [-0.18, 2.32, 0.08], [0.18, 0.1, 0.1], colors.hair);
@@ -292,7 +292,7 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
         addBox("head", [0.28, 2.1, 0.02], [0.06, 0.16, 0.12], colors.hair);
     }
     if (mafia) {
-        addBox("head", [0, 1.99, 0.286], [0.49, 0.13, 0.05], colors.shoes);
+        addBox("head", [0, 1.99, 0.272], [0.49, 0.13, 0.05], colors.shoes);
     }
     if (options.boss) {
         addLoft("head", [0, 0, 0], [
@@ -320,7 +320,7 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
         addBox("head", [0.16, 2.11, -0.31], [0.15, 0.3, 0.06], [0.56, 0.06, 0.05]);
     }
     if (goldWatch) {
-        addLoft("forearmR", [0.64, 0, 0], [
+        addLoft("forearmR", [0.56, 0, 0], [
             { y: 0.78, rx: 0.145, rz: 0.15 },
             { y: 0.85, rx: 0.145, rz: 0.15 },
         ], colors.gold, 12);
@@ -385,6 +385,7 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
     let aimBlend = 0;
     let moveBlend = 0;
     let walkPhase = Math.random() * Math.PI * 2;
+    let idleTime = Math.random() * 6;
     let recoil = 0;
 
     function resetPose() {
@@ -463,6 +464,27 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
             resetPose();
             moveBlend += (Math.min(1, moveAmount) - moveBlend) * (1 - Math.exp(-10 * dt));
             walkPhase += dt * (2.2 + moveBlend * 9.2);
+            idleTime += dt;
+            const idleWeight = Math.max(0, 1 - moveBlend * 1.3) * (grounded ? 1 : 0);
+            const breathe = Math.sin(idleTime * 1.55);
+            const sway = Math.sin(idleTime * 0.7);
+            const micro = Math.sin(idleTime * 0.42 + 1.3);
+            if (idleWeight > 0.001) {
+                add("spine", 0.014 * breathe * idleWeight, sway * 0.022 * idleWeight, sway * 0.02 * idleWeight);
+                add("chest", -0.016 * idleWeight + 0.02 * breathe * idleWeight, micro * 0.025 * idleWeight, 0);
+                add("neck", 0, micro * 0.08 * idleWeight, 0);
+                add("head", breathe * 0.014 * idleWeight, micro * 0.13 * idleWeight, Math.sin(idleTime * 0.55) * 0.025 * idleWeight);
+                if (!holdRifle) {
+                    add("upperArmL", 0.035 * idleWeight + breathe * 0.012 * idleWeight, 0, -0.085 * idleWeight);
+                    add("upperArmR", 0.035 * idleWeight + breathe * 0.012 * idleWeight, 0, 0.085 * idleWeight);
+                    add("forearmL", -0.06 * idleWeight, 0, 0);
+                    add("forearmR", -0.06 * idleWeight, 0, 0);
+                    add("thighL", 0, 0, -0.02 * idleWeight);
+                    add("thighR", 0, 0, 0.02 * idleWeight);
+                    add("shinL", 0.025 * idleWeight, 0, 0);
+                    add("shinR", 0.025 * idleWeight, 0, 0);
+                }
+            }
             if (!grounded) {
                 add("thighL", -0.5, 0, 0);
                 add("thighR", 0.25, 0, 0);
@@ -505,7 +527,7 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
                 add("spine", -amount * 0.8, 0, 0);
                 add("head", -amount * 0.5, 0, 0);
             }
-            applyPose(0);
+            applyPose(grounded ? (breathe * 0.006 + sway * 0.004) * idleWeight : 0);
         },
         applyWindup() {
             resetPose();

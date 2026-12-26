@@ -531,7 +531,7 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
     }
     mesh.metadata.aimPitchTarget = clamp(aimPitchTarget, -0.65, 0.65);
 
-    updateBlockHumanoid(mesh.metadata, movement, deltaSeconds, input.crouching);
+    updateBlockHumanoid(mesh.metadata, movement, deltaSeconds, input.crouching, mesh.metadata.grounded);
     updateButtSecondaryMotion(mesh.metadata, movement, deltaSeconds);
     updateImportedAnimation(mesh.metadata, movement, mesh.metadata.grounded);
 }
@@ -625,7 +625,7 @@ function applyCutscenePose(mesh, poseName) {
     }
 }
 
-function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = false) {
+function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = false, grounded = true) {
     if (!playerModel) {
         return;
     }
@@ -655,6 +655,14 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     const moveAmount = Math.min(speed / 13, 1);
 
     playerModel.walkTime += deltaSeconds * WALK_CYCLE_SPEED * (0.25 + moveAmount);
+    playerModel.idleTime = (playerModel.idleTime ?? 0) + deltaSeconds;
+    const idleTime = playerModel.idleTime;
+    const idleWeight = Math.max(0, 1 - moveAmount * 1.7)
+        * (1 - Math.max(playerModel.shootBlend, playerModel.aimBlend) * 0.85)
+        * (grounded ? 1 : 0);
+    const breathe = Math.sin(idleTime * 1.55);
+    const sway = Math.sin(idleTime * 0.7);
+    const micro = Math.sin(idleTime * 0.42 + 0.9);
 
     const stride = Math.sin(playerModel.walkTime) * moveAmount;
     const counterStride = Math.sin(playerModel.walkTime + Math.PI) * moveAmount;
@@ -701,8 +709,16 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         torsoX = lerp(torsoX, -0.04 + pitch * 0.16 - recoil * 0.05 + crouch * 0.12, aimBlend);
     }
 
+    if (idleWeight > 0.001) {
+        torsoX += 0.014 * breathe * idleWeight;
+        leftArmX += 0.035 * idleWeight + breathe * 0.01 * idleWeight;
+        rightArmX += 0.035 * idleWeight + breathe * 0.01 * idleWeight;
+        leftArmZ -= 0.075 * idleWeight;
+        rightArmZ += 0.075 * idleWeight;
+    }
+
     playerModel.fallbackModel.scaling.y = 1 - 0.34 * crouch;
-    playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob - 0.05 * crouch;
+    playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob - 0.05 * crouch + (breathe * 0.005 + sway * 0.003) * idleWeight;
     playerModel.socketPitch = rightArmX;
 
     const controller = playerModel.controller;
@@ -710,9 +726,9 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         return;
     }
     controller.resetPose();
-    controller.add("spine", torsoX * 0.55, 0, 0);
-    controller.add("chest", torsoX * 0.45, 0, 0);
-    controller.add("head", -playerModel.aimPitch * 0.3 * aimBlend - torsoX * 0.25, 0, 0);
+    controller.add("spine", torsoX * 0.55, sway * 0.018 * idleWeight, sway * 0.018 * idleWeight);
+    controller.add("chest", torsoX * 0.45 - 0.014 * idleWeight + 0.018 * breathe * idleWeight, 0, 0);
+    controller.add("head", -playerModel.aimPitch * 0.3 * aimBlend - torsoX * 0.25 + breathe * 0.012 * idleWeight, micro * 0.1 * idleWeight, Math.sin(idleTime * 0.55) * 0.02 * idleWeight);
     controller.add("upperArmL", leftArmX, 0, leftArmZ);
     controller.add("upperArmR", rightArmX, 0, rightArmZ);
     const elbowBendL = 0.16 + Math.max(0, -leftArmX) * 0.42;
