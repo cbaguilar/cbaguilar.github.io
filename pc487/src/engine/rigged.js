@@ -6,10 +6,10 @@ const BONE_DEFS = [
     { name: "chest", parent: "spine", position: [0, 0.24, 0] },
     { name: "neck", parent: "chest", position: [0, 0.24, 0] },
     { name: "head", parent: "neck", position: [0, 0.14, 0] },
-    { name: "upperArmL", parent: "chest", position: [-0.56, 0.1, 0] },
+    { name: "upperArmL", parent: "chest", position: [-0.52, 0.1, 0] },
     { name: "forearmL", parent: "upperArmL", position: [0, -0.4, 0] },
     { name: "handL", parent: "forearmL", position: [0, -0.36, 0] },
-    { name: "upperArmR", parent: "chest", position: [0.56, 0.1, 0] },
+    { name: "upperArmR", parent: "chest", position: [0.52, 0.1, 0] },
     { name: "forearmR", parent: "upperArmR", position: [0, -0.4, 0] },
     { name: "handR", parent: "forearmR", position: [0, -0.36, 0] },
     { name: "thighL", parent: "hips", position: [-0.22, -0.03, 0] },
@@ -246,95 +246,95 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
 
     // Clothing and face details layered onto the continuous body.
     if (formal) {
-        addBox("chest", [0, 1.38, 0.258], [0.32, 0.46, 0.035], colors.shirt);
-        addBox("chest", [-0.115, 1.6, 0.235], [0.14, 0.13, 0.06], colors.shirt);
-        addBox("chest", [0.115, 1.6, 0.235], [0.14, 0.13, 0.06], colors.shirt);
-        addBox("chest", [0, 1.37, 0.275], [0.085, 0.43, 0.045], colors.tie, tieTilt);
-        addBox("chest", [0, 1.585, 0.262], [0.13, 0.1, 0.055], colors.tie);
-        addBox("chest", [-0.165, 1.44, 0.262], [0.115, 0.42, 0.035], colors.jacketDark, -0.2);
-        addBox("chest", [0.165, 1.44, 0.262], [0.115, 0.42, 0.035], colors.jacketDark, 0.2);
-        addBox("chest", [0.23, 1.53, 0.25], [0.12, 0.055, 0.03], colors.tie);
+        addBox("chest", [0, 1.38, 0.222], [0.3, 0.45, 0.032], colors.shirt);
+        addBox("chest", [-0.105, 1.59, 0.202], [0.13, 0.125, 0.055], colors.shirt);
+        addBox("chest", [0.105, 1.59, 0.202], [0.13, 0.125, 0.055], colors.shirt);
+        addBox("chest", [0, 1.38, 0.24], [0.075, 0.42, 0.04], colors.tie, tieTilt);
+        addBox("chest", [0, 1.585, 0.225], [0.115, 0.09, 0.05], colors.tie);
+        addBox("chest", [-0.15, 1.44, 0.226], [0.105, 0.41, 0.032], colors.jacketDark, -0.2);
+        addBox("chest", [0.15, 1.44, 0.226], [0.105, 0.41, 0.032], colors.jacketDark, 0.2);
+        addBox("chest", [0.215, 1.53, 0.215], [0.11, 0.05, 0.028], colors.tie);
     } else if (mafia) {
-        addBox("chest", [0, 1.42, 0.258], [0.26, 0.42, 0.035], colors.shirt);
+        addBox("chest", [0, 1.42, 0.222], [0.24, 0.41, 0.032], colors.shirt);
     }
     if (goldChain) {
         addLoft("chest", [0, 0, 0], [
-            { y: 1.55, rx: 0.21, rz: 0.265 },
-            { y: 1.6, rx: 0.22, rz: 0.27 },
-            { y: 1.63, rx: 0.2, rz: 0.255 },
+            { y: 1.55, rx: 0.16, rz: 0.21 },
+            { y: 1.6, rx: 0.17, rz: 0.215 },
+            { y: 1.63, rx: 0.15, rz: 0.2 },
         ], colors.gold, 12);
     }
     if (mafia) {
-        addEllipsoid("chest", [0, 1.44, 0.268], [0.07, 0.09, 0.035], colors.gold, 8, 5);
+        addEllipsoid("chest", [0, 1.44, 0.228], [0.06, 0.085, 0.032], colors.gold, 8, 5);
     }
 
     // Face details sit on the front of the continuous head.
-    addBox("head", [-0.12, 1.985, 0.252], [0.105, 0.072, 0.035], colors.eyeWhite);
-    addBox("head", [0.12, 1.985, 0.252], [0.105, 0.072, 0.035], colors.eyeWhite);
-    addBox("head", [-0.12, 1.98, 0.274], [0.043, 0.052, 0.025], colors.shoes);
-    addBox("head", [0.12, 1.98, 0.274], [0.043, 0.052, 0.025], colors.shoes);
+    addBox("head", [-0.105, 1.995, 0.238], [0.095, 0.068, 0.032], colors.eyeWhite);
+    addBox("head", [0.105, 1.995, 0.238], [0.095, 0.068, 0.032], colors.eyeWhite);
+    addBox("head", [-0.105, 1.99, 0.257], [0.04, 0.048, 0.022], colors.shoes);
+    addBox("head", [0.105, 1.99, 0.257], [0.04, 0.048, 0.022], colors.shoes);
     if (eyeBags) {
-        addBox("head", [-0.12, 1.905, 0.255], [0.145, 0.068, 0.03], colors.eyeBag);
-        addBox("head", [0.12, 1.905, 0.255], [0.145, 0.068, 0.03], colors.eyeBag);
+        addBox("head", [-0.105, 1.92, 0.24], [0.13, 0.062, 0.026], colors.eyeBag);
+        addBox("head", [0.105, 1.92, 0.24], [0.13, 0.062, 0.026], colors.eyeBag);
     }
-    addBox("head", [-0.12, 2.045, 0.255], [0.125, 0.034, 0.03], colors.hair, -0.12);
-    addBox("head", [0.12, 2.045, 0.255], [0.125, 0.034, 0.03], colors.hair, 0.12);
-    addEllipsoid("head", [0, 1.92, 0.268], [0.045, 0.075, 0.05], colors.skin, 8, 5);
-    addBox("head", [0, 1.8, 0.218], zombie ? [0.26, 0.12, 0.03] : [0.2, 0.04, 0.035], zombie ? colors.shirt : colors.shoes);
+    addBox("head", [-0.105, 2.055, 0.24], [0.11, 0.03, 0.028], colors.hair, -0.12);
+    addBox("head", [0.105, 2.055, 0.24], [0.11, 0.03, 0.028], colors.hair, 0.12);
+    addEllipsoid("head", [0, 1.94, 0.252], [0.04, 0.066, 0.045], colors.skin, 8, 5);
+    addBox("head", [0, 1.81, 0.203], zombie ? [0.23, 0.105, 0.03] : [0.175, 0.036, 0.032], zombie ? colors.shirt : colors.shoes);
     if (zombie) {
-        addEllipsoid("head", [-0.12, 1.985, 0.255], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
-        addEllipsoid("head", [0.12, 1.985, 0.255], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
+        addEllipsoid("head", [-0.105, 1.995, 0.238], [0.055, 0.04, 0.026], [0.95, 0.88, 0.22], 8, 5);
+        addEllipsoid("head", [0.105, 1.995, 0.238], [0.055, 0.04, 0.026], [0.95, 0.88, 0.22], 8, 5);
     }
     if (messyHair) {
-        addBox("head", [-0.18, 2.32, 0.08], [0.18, 0.1, 0.1], colors.hair);
-        addBox("head", [0.12, 2.3, -0.08], [0.11, 0.15, 0.09], colors.hair);
-        addBox("head", [-0.28, 2.1, 0.02], [0.06, 0.16, 0.12], colors.hair);
-        addBox("head", [0.28, 2.1, 0.02], [0.06, 0.16, 0.12], colors.hair);
+        addBox("head", [-0.15, 2.31, 0.07], [0.15, 0.09, 0.09], colors.hair);
+        addBox("head", [0.1, 2.29, -0.07], [0.09, 0.13, 0.08], colors.hair);
+        addBox("head", [-0.235, 2.1, 0.02], [0.05, 0.14, 0.1], colors.hair);
+        addBox("head", [0.235, 2.1, 0.02], [0.05, 0.14, 0.1], colors.hair);
     }
     if (mafia) {
-        addBox("head", [0, 1.99, 0.272], [0.49, 0.13, 0.05], colors.shoes);
+        addBox("head", [0, 2.0, 0.252], [0.42, 0.115, 0.045], colors.shoes);
     }
     if (options.boss) {
         addLoft("head", [0, 0, 0], [
-            { y: 2.33, rx: 0.58, rz: 0.51 },
-            { y: 2.39, rx: 0.58, rz: 0.51 },
+            { y: 2.35, rx: 0.52, rz: 0.45 },
+            { y: 2.41, rx: 0.52, rz: 0.45 },
         ], [0.02, 0.02, 0.025], 18);
         addLoft("head", [0, 0, 0], [
-            { y: 2.38, rx: 0.21, rz: 0.21 },
-            { y: 2.63, rx: 0.18, rz: 0.18 },
+            { y: 2.4, rx: 0.19, rz: 0.19 },
+            { y: 2.64, rx: 0.16, rz: 0.16 },
         ], [0.02, 0.02, 0.025], 14);
         addLoft("head", [0, 0, 0], [
-            { y: 2.4, rx: 0.24, rz: 0.24 },
-            { y: 2.45, rx: 0.24, rz: 0.24 },
+            { y: 2.42, rx: 0.215, rz: 0.215 },
+            { y: 2.47, rx: 0.215, rz: 0.215 },
         ], colors.gold, 14);
     } else if (options.bandana) {
         addLoft("head", [0, 0, 0], [
-            { y: 2.2, rx: 0.3, rz: 0.275 },
-            { y: 2.34, rx: 0.305, rz: 0.28 },
-            { y: 2.42, rx: 0.245, rz: 0.22 },
+            { y: 2.21, rx: 0.262, rz: 0.238 },
+            { y: 2.34, rx: 0.266, rz: 0.242 },
+            { y: 2.42, rx: 0.21, rz: 0.19 },
         ], [0.02, 0.02, 0.025], 12);
         addLoft("head", [0, 0, 0], [
-            { y: 2.2, rx: 0.305, rz: 0.28 },
-            { y: 2.3, rx: 0.305, rz: 0.28 },
+            { y: 2.21, rx: 0.268, rz: 0.242 },
+            { y: 2.31, rx: 0.268, rz: 0.242 },
         ], [0.56, 0.06, 0.05], 12);
-        addBox("head", [0.16, 2.11, -0.31], [0.15, 0.3, 0.06], [0.56, 0.06, 0.05]);
+        addBox("head", [0.14, 2.12, -0.265], [0.13, 0.27, 0.055], [0.56, 0.06, 0.05]);
     }
     if (goldWatch) {
-        addLoft("forearmR", [0.56, 0, 0], [
-            { y: 0.78, rx: 0.145, rz: 0.15 },
-            { y: 0.85, rx: 0.145, rz: 0.15 },
+        addLoft("forearmR", [0.535, 0, 0], [
+            { y: 0.79, rx: 0.108, rz: 0.12 },
+            { y: 0.86, rx: 0.108, rz: 0.12 },
         ], colors.gold, 12);
     }
     if (options.hat) {
         const hatColor = colors.hat ?? [0.48, 0.28, 0.11];
         addLoft("head", [0, 0, 0], [
-            { y: 2.27, rx: 0.45, rz: 0.4 },
-            { y: 2.34, rx: 0.42, rz: 0.37 },
+            { y: 2.29, rx: 0.39, rz: 0.35 },
+            { y: 2.36, rx: 0.365, rz: 0.325 },
         ], hatColor, 18);
         addLoft("head", [0, 0, 0], [
-            { y: 2.32, rx: 0.24, rz: 0.23 },
-            { y: 2.42, rx: 0.22, rz: 0.21 },
-            { y: 2.54, rx: 0.18, rz: 0.17 },
+            { y: 2.335, rx: 0.205, rz: 0.195 },
+            { y: 2.43, rx: 0.19, rz: 0.18 },
+            { y: 2.53, rx: 0.16, rz: 0.15 },
         ], hatColor, 14);
     }
 
@@ -475,8 +475,8 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
                 add("neck", 0, micro * 0.08 * idleWeight, 0);
                 add("head", breathe * 0.014 * idleWeight, micro * 0.13 * idleWeight, Math.sin(idleTime * 0.55) * 0.025 * idleWeight);
                 if (!holdRifle) {
-                    add("upperArmL", 0.035 * idleWeight + breathe * 0.012 * idleWeight, 0, -0.085 * idleWeight);
-                    add("upperArmR", 0.035 * idleWeight + breathe * 0.012 * idleWeight, 0, 0.085 * idleWeight);
+                    add("upperArmL", 0.035 * idleWeight + breathe * 0.012 * idleWeight, 0, -0.05 * idleWeight);
+                    add("upperArmR", 0.035 * idleWeight + breathe * 0.012 * idleWeight, 0, 0.05 * idleWeight);
                     add("forearmL", -0.06 * idleWeight, 0, 0);
                     add("forearmR", -0.06 * idleWeight, 0, 0);
                     add("thighL", 0, 0, -0.02 * idleWeight);

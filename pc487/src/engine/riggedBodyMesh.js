@@ -7,12 +7,12 @@ const BONE_SEGMENTS = [
     { name: "chest", a: [0, 1.3, 0], b: [0, 1.56, 0], r: 0.22 },
     { name: "neck", a: [0, 1.6, 0], b: [0, 1.82, 0.01], r: 0.088 },
     { name: "head", a: [0, 1.82, 0.01], b: [0, 2.24, 0], r: 0.24 },
-    { name: "upperArmL", a: [-0.56, 1.5, 0], b: [-0.56, 1.14, 0], r: 0.122 },
-    { name: "forearmL", a: [-0.56, 1.14, 0], b: [-0.55, 0.78, 0], r: 0.105 },
-    { name: "handL", a: [-0.55, 0.78, 0], b: [-0.55, 0.64, 0.01], r: 0.092 },
-    { name: "upperArmR", a: [0.56, 1.5, 0], b: [0.56, 1.14, 0], r: 0.122 },
-    { name: "forearmR", a: [0.56, 1.14, 0], b: [0.55, 0.78, 0], r: 0.105 },
-    { name: "handR", a: [0.55, 0.78, 0], b: [0.55, 0.64, 0.01], r: 0.092 },
+    { name: "upperArmL", a: [-0.52, 1.48, 0], b: [-0.55, 1.14, 0], r: 0.11 },
+    { name: "forearmL", a: [-0.55, 1.14, 0], b: [-0.53, 0.78, 0], r: 0.092 },
+    { name: "handL", a: [-0.53, 0.78, 0], b: [-0.53, 0.64, 0.01], r: 0.085 },
+    { name: "upperArmR", a: [0.52, 1.48, 0], b: [0.55, 1.14, 0], r: 0.11 },
+    { name: "forearmR", a: [0.55, 1.14, 0], b: [0.53, 0.78, 0], r: 0.092 },
+    { name: "handR", a: [0.53, 0.78, 0], b: [0.53, 0.64, 0.01], r: 0.085 },
     { name: "thighL", a: [-0.2, 0.92, 0], b: [-0.2, 0.52, 0], r: 0.152 },
     { name: "shinL", a: [-0.2, 0.52, 0], b: [-0.19, 0.14, 0], r: 0.115 },
     { name: "footL", a: [-0.19, 0.09, 0], b: [-0.19, 0.085, 0.28], r: 0.1 },
@@ -59,49 +59,66 @@ function sdEllipsoid(px, py, pz, cx, cy, cz, rx, ry, rz) {
 
 function bodySdfs(px, py, pz) {
     const legL = Math.min(
-        sdCapsule(px, py, pz, -0.2, 0.92, 0, -0.2, 0.52, 0, 0.155),
-        sdCapsule(px, py, pz, -0.2, 0.52, 0, -0.19, 0.14, 0, 0.118),
-        sdEllipsoid(px, py, pz, -0.19, 0.082, 0.095, 0.125, 0.092, 0.235),
+        sdCapsule(px, py, pz, -0.19, 0.94, 0, -0.19, 0.52, 0, 0.148),
+        sdCapsule(px, py, pz, -0.19, 0.52, 0, -0.185, 0.14, 0, 0.108),
+        sdEllipsoid(px, py, pz, -0.185, 0.082, 0.09, 0.118, 0.09, 0.23),
     );
     const legR = Math.min(
-        sdCapsule(px, py, pz, 0.2, 0.92, 0, 0.2, 0.52, 0, 0.155),
-        sdCapsule(px, py, pz, 0.2, 0.52, 0, 0.19, 0.14, 0, 0.118),
-        sdEllipsoid(px, py, pz, 0.19, 0.082, 0.095, 0.125, 0.092, 0.235),
+        sdCapsule(px, py, pz, 0.19, 0.94, 0, 0.19, 0.52, 0, 0.148),
+        sdCapsule(px, py, pz, 0.19, 0.52, 0, 0.185, 0.14, 0, 0.108),
+        sdEllipsoid(px, py, pz, 0.185, 0.082, 0.09, 0.118, 0.09, 0.23),
     );
     const armL = Math.min(
-        sdCapsule(px, py, pz, -0.3, 1.53, 0, -0.5, 1.49, 0, 0.132),
-        sdCapsule(px, py, pz, -0.55, 1.5, 0, -0.56, 1.14, 0, 0.122),
-        sdCapsule(px, py, pz, -0.56, 1.14, 0, -0.55, 0.78, 0, 0.105),
-        sdEllipsoid(px, py, pz, -0.55, 0.71, 0.02, 0.088, 0.125, 0.105),
+        sdCapsule(px, py, pz, -0.28, 1.58, 0, -0.47, 1.49, 0, 0.114),
+        sdCapsule(px, py, pz, -0.52, 1.48, 0, -0.55, 1.14, 0, 0.108),
+        sdEllipsoid(px, py, pz, -0.52, 1.31, 0.015, 0.09, 0.148, 0.1),
+        sdCapsule(px, py, pz, -0.55, 1.14, 0, -0.53, 0.78, 0, 0.086),
+        sdEllipsoid(px, py, pz, -0.54, 1.0, 0.01, 0.076, 0.122, 0.086),
+        sdEllipsoid(px, py, pz, -0.53, 0.7, 0.025, 0.082, 0.123, 0.1),
     );
     const armR = Math.min(
-        sdCapsule(px, py, pz, 0.3, 1.53, 0, 0.5, 1.49, 0, 0.132),
-        sdCapsule(px, py, pz, 0.55, 1.5, 0, 0.56, 1.14, 0, 0.122),
-        sdCapsule(px, py, pz, 0.56, 1.14, 0, 0.55, 0.78, 0, 0.105),
-        sdEllipsoid(px, py, pz, 0.55, 0.71, 0.02, 0.088, 0.125, 0.105),
+        sdCapsule(px, py, pz, 0.28, 1.58, 0, 0.47, 1.49, 0, 0.114),
+        sdCapsule(px, py, pz, 0.52, 1.48, 0, 0.55, 1.14, 0, 0.108),
+        sdEllipsoid(px, py, pz, 0.52, 1.31, 0.015, 0.09, 0.148, 0.1),
+        sdCapsule(px, py, pz, 0.55, 1.14, 0, 0.53, 0.78, 0, 0.086),
+        sdEllipsoid(px, py, pz, 0.54, 1.0, 0.01, 0.076, 0.122, 0.086),
+        sdEllipsoid(px, py, pz, 0.53, 0.7, 0.025, 0.082, 0.123, 0.1),
     );
-    const pelvis = sdEllipsoid(px, py, pz, 0, 0.93, 0, 0.29, 0.23, 0.205);
-    const waist = sdEllipsoid(px, py, pz, 0, 1.15, 0, 0.3, 0.24, 0.205);
-    const chest = sdEllipsoid(px, py, pz, 0, 1.4, 0, 0.345, 0.26, 0.22);
-    const shoulders = sdEllipsoid(px, py, pz, 0, 1.54, 0, 0.28, 0.115, 0.18);
-    const torso = smoothMin(smoothMin(smoothMin(pelvis, waist, 0.07), chest, 0.075), shoulders, 0.06);
-    const neck = sdCapsule(px, py, pz, 0, 1.6, 0.005, 0, 1.83, 0.018, 0.086);
+    const pelvis = sdEllipsoid(px, py, pz, 0, 0.93, 0, 0.265, 0.22, 0.185);
+    const waist = sdEllipsoid(px, py, pz, 0, 1.15, 0, 0.25, 0.235, 0.178);
+    const chest = sdEllipsoid(px, py, pz, 0, 1.41, 0, 0.335, 0.265, 0.21);
+    const traps = smoothMin(
+        sdCapsule(px, py, pz, -0.065, 1.66, 0, -0.31, 1.55, 0, 0.076),
+        sdCapsule(px, py, pz, 0.065, 1.66, 0, 0.31, 1.55, 0, 0.076),
+        0.04,
+    );
+    const pecs = smoothMin(
+        sdEllipsoid(px, py, pz, -0.13, 1.44, 0.075, 0.145, 0.12, 0.125),
+        sdEllipsoid(px, py, pz, 0.13, 1.44, 0.075, 0.145, 0.12, 0.125),
+        0.03,
+    );
+    const abs = sdEllipsoid(px, py, pz, 0, 1.17, 0.06, 0.16, 0.23, 0.13);
+    let torso = smoothMin(smoothMin(pelvis, waist, 0.07), chest, 0.07);
+    torso = smoothMin(torso, pecs, 0.045);
+    torso = smoothMin(torso, abs, 0.05);
+    torso = smoothMin(torso, traps, 0.05);
+    const neck = sdCapsule(px, py, pz, 0, 1.6, 0.005, 0, 1.84, 0.018, 0.092);
     const head = smoothMin(
-        sdEllipsoid(px, py, pz, 0, 1.965, 0.005, 0.255, 0.295, 0.24),
-        sdEllipsoid(px, py, pz, 0, 1.835, 0.03, 0.175, 0.135, 0.175),
+        sdEllipsoid(px, py, pz, 0, 1.98, 0.005, 0.235, 0.283, 0.222),
+        sdEllipsoid(px, py, pz, 0, 1.85, 0.03, 0.165, 0.128, 0.162),
         0.045,
     );
-    const hair = sdEllipsoid(px, py, pz, 0, 2.12, -0.03, 0.275, 0.215, 0.255);
+    const hair = sdEllipsoid(px, py, pz, 0, 2.12, -0.025, 0.25, 0.205, 0.228);
     return { legL, legR, armL, armR, torso, neck, head, hair };
 }
 
 function bodySdf(px, py, pz) {
     const s = bodySdfs(px, py, pz);
     let d = smoothMin(s.torso, s.neck, 0.032);
-    d = smoothMin(d, s.head, 0.032);
-    d = smoothMin(d, s.hair, 0.03);
-    d = smoothMin(d, s.armL, 0.05);
-    d = smoothMin(d, s.armR, 0.05);
+    d = smoothMin(d, s.head, 0.03);
+    d = smoothMin(d, s.hair, 0.028);
+    d = smoothMin(d, s.armL, 0.045);
+    d = smoothMin(d, s.armR, 0.045);
     d = smoothMin(d, s.legL, 0.05);
     d = smoothMin(d, s.legR, 0.05);
     return d;
@@ -146,15 +163,15 @@ function classifyRegion(px, py, pz) {
     }
     if (best === "armL" || best === "armR") {
         const side = best === "armL" ? -1 : 1;
-        const x = side * 0.55;
-        const hand = sdEllipsoid(px, py, pz, x, 0.71, 0.02, 0.1, 0.135, 0.115);
+        const x = side * 0.53;
+        const hand = sdEllipsoid(px, py, pz, x, 0.7, 0.025, 0.092, 0.132, 0.11);
         if (hand < 0.025) {
             return best === "armL" ? "handL" : "handR";
         }
     }
     if (best === "legL" || best === "legR") {
         const side = best === "legL" ? -1 : 1;
-        const foot = sdEllipsoid(px, py, pz, side * 0.19, 0.082, 0.095, 0.135, 0.105, 0.245);
+        const foot = sdEllipsoid(px, py, pz, side * 0.185, 0.082, 0.09, 0.13, 0.1, 0.24);
         if (foot < 0.03) {
             return "foot";
         }

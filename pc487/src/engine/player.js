@@ -713,8 +713,8 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         torsoX += 0.014 * breathe * idleWeight;
         leftArmX += 0.035 * idleWeight + breathe * 0.01 * idleWeight;
         rightArmX += 0.035 * idleWeight + breathe * 0.01 * idleWeight;
-        leftArmZ -= 0.075 * idleWeight;
-        rightArmZ += 0.075 * idleWeight;
+        leftArmZ -= 0.045 * idleWeight;
+        rightArmZ += 0.045 * idleWeight;
     }
 
     playerModel.fallbackModel.scaling.y = 1 - 0.34 * crouch;
