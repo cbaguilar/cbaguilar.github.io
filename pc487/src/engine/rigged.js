@@ -1,3 +1,5 @@
+import { getRiggedBodyTemplate } from "./riggedBodyMesh.js";
+
 const BONE_DEFS = [
     { name: "hips", parent: null, position: [0, 0.95, 0] },
     { name: "spine", parent: "hips", position: [0, 0.23, 0] },
@@ -202,29 +204,47 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
         }
     }
 
-    // Rounded, tapered forms instead of blocky boxes.
-    addLoft("hips", [0, 0, 0], [
-        { y: 0.78, rx: 0.3, rz: 0.2 },
-        { y: 0.92, rx: 0.36, rz: 0.23 },
-        { y: 1.06, rx: 0.37, rz: 0.235 },
-    ], colors.pants, 12);
-    addLoft("hips", [0, 0, 0.01], [
-        { y: 0.84, rx: 0.35, rz: 0.225, color: colors.jacketDark },
-        { y: 1.02, rx: 0.42, rz: 0.25, color: colors.jacketDark },
-        { y: 1.13, rx: 0.42, rz: 0.245, color: colors.jacketDark },
-    ], colors.jacketDark, 12);
-    addLoft("spine", [0, 0, 0], [
-        { y: 1.03, rx: 0.38, rz: 0.23 },
-        { y: 1.17, rx: 0.4, rz: 0.24 },
-        { y: 1.32, rx: 0.405, rz: 0.24 },
-    ], colors.jacket, 14);
-    addLoft("chest", [0, 0, 0], [
-        { y: 1.3, rx: 0.4, rz: 0.235 },
-        { y: 1.44, rx: 0.435, rz: 0.255 },
-        { y: 1.57, rx: 0.44, rz: 0.245 },
-        { y: 1.68, rx: 0.35, rz: 0.21 },
-        { y: 1.74, rx: 0.22, rz: 0.16 },
-    ], colors.jacket, 14);
+    // Continuous body mesh generated with surface nets, skinned to the 17-bone rig.
+    const template = getRiggedBodyTemplate();
+    for (let v = 0; v < template.vertexCount; v += 1) {
+        const px = template.positions[v * 3];
+        const py = template.positions[v * 3 + 1];
+        const pz = template.positions[v * 3 + 2];
+        const region = template.regions[v];
+        let color;
+        if (region === "hair") {
+            color = colors.hair;
+        } else if (region === "head" || region === "neck" || region === "handL" || region === "handR") {
+            color = colors.skin;
+        } else if (region === "foot") {
+            color = colors.shoes;
+        } else if (region === "legL" || region === "legR") {
+            color = colors.pants;
+        } else if (region === "armL" || region === "armR") {
+            color = colors.jacket;
+        } else if (py < 0.86) {
+            color = colors.pants;
+        } else if ((formal || mafia || options.tweaker) && py < 1.04) {
+            color = colors.jacketDark;
+        } else {
+            color = colors.jacket;
+        }
+        pushVertex(template.matricesIndices[v * 4], px, py, pz, color);
+        const indexOffset = matricesIndices.length - 4;
+        matricesIndices[indexOffset] = template.matricesIndices[v * 4];
+        matricesIndices[indexOffset + 1] = template.matricesIndices[v * 4 + 1];
+        matricesIndices[indexOffset + 2] = template.matricesIndices[v * 4 + 2];
+        matricesIndices[indexOffset + 3] = 0;
+        matricesWeights[indexOffset] = template.matricesWeights[v * 4];
+        matricesWeights[indexOffset + 1] = template.matricesWeights[v * 4 + 1];
+        matricesWeights[indexOffset + 2] = template.matricesWeights[v * 4 + 2];
+        matricesWeights[indexOffset + 3] = 0;
+    }
+    for (const index of template.indices) {
+        indices.push(index);
+    }
+
+    // Clothing and face details layered onto the continuous body.
     if (formal) {
         addBox("chest", [0, 1.38, 0.258], [0.32, 0.46, 0.035], colors.shirt);
         addBox("chest", [-0.115, 1.6, 0.235], [0.14, 0.13, 0.06], colors.shirt);
@@ -248,38 +268,31 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
         addEllipsoid("chest", [0, 1.44, 0.268], [0.07, 0.09, 0.035], colors.gold, 8, 5);
     }
 
-    addLoft("neck", [0, 0, 0], [
-        { y: 1.56, rx: 0.135, rz: 0.13 },
-        { y: 1.63, rx: 0.12, rz: 0.115 },
-        { y: 1.72, rx: 0.115, rz: 0.11 },
-    ], colors.skin, 10);
-    addEllipsoid("head", [0, 1.96, 0], [0.275, 0.305, 0.26], colors.skin, 14, 9);
-    addEllipsoid("head", [0, 1.78, 0.045], [0.22, 0.14, 0.21], colors.skin, 12, 7);
-    addEllipsoid("head", [0, 2.16, -0.025], [0.29, 0.2, 0.27], colors.hair, 12, 7);
-    if (messyHair) {
-        addBox("head", [-0.18, 2.34, 0.08], [0.18, 0.1, 0.1], colors.hair);
-        addBox("head", [0.12, 2.32, -0.08], [0.11, 0.15, 0.09], colors.hair);
-        addBox("head", [-0.285, 2.12, 0.02], [0.06, 0.16, 0.12], colors.hair);
-        addBox("head", [0.285, 2.12, 0.02], [0.06, 0.16, 0.12], colors.hair);
-    }
-    addBox("head", [-0.125, 1.99, 0.265], [0.11, 0.075, 0.035], colors.eyeWhite);
-    addBox("head", [0.125, 1.99, 0.265], [0.11, 0.075, 0.035], colors.eyeWhite);
-    addBox("head", [-0.125, 1.985, 0.286], [0.045, 0.055, 0.025], colors.shoes);
-    addBox("head", [0.125, 1.985, 0.286], [0.045, 0.055, 0.025], colors.shoes);
+    // Face details sit on the front of the continuous head.
+    addBox("head", [-0.12, 1.985, 0.252], [0.105, 0.072, 0.035], colors.eyeWhite);
+    addBox("head", [0.12, 1.985, 0.252], [0.105, 0.072, 0.035], colors.eyeWhite);
+    addBox("head", [-0.12, 1.98, 0.274], [0.043, 0.052, 0.025], colors.shoes);
+    addBox("head", [0.12, 1.98, 0.274], [0.043, 0.052, 0.025], colors.shoes);
     if (eyeBags) {
-        addBox("head", [-0.125, 1.91, 0.266], [0.15, 0.07, 0.03], colors.eyeBag);
-        addBox("head", [0.125, 1.91, 0.266], [0.15, 0.07, 0.03], colors.eyeBag);
+        addBox("head", [-0.12, 1.905, 0.255], [0.145, 0.068, 0.03], colors.eyeBag);
+        addBox("head", [0.12, 1.905, 0.255], [0.145, 0.068, 0.03], colors.eyeBag);
     }
-    addBox("head", [-0.125, 2.05, 0.268], [0.13, 0.035, 0.03], colors.hair, -0.12);
-    addBox("head", [0.125, 2.05, 0.268], [0.13, 0.035, 0.03], colors.hair, 0.12);
-    addEllipsoid("head", [0, 1.93, 0.28], [0.045, 0.075, 0.05], colors.skin, 8, 5);
-    addBox("head", [0, 1.78, 0.267], zombie ? [0.26, 0.12, 0.03] : [0.2, 0.04, 0.035], zombie ? colors.shirt : colors.shoes);
+    addBox("head", [-0.12, 2.045, 0.255], [0.125, 0.034, 0.03], colors.hair, -0.12);
+    addBox("head", [0.12, 2.045, 0.255], [0.125, 0.034, 0.03], colors.hair, 0.12);
+    addEllipsoid("head", [0, 1.92, 0.268], [0.045, 0.075, 0.05], colors.skin, 8, 5);
+    addBox("head", [0, 1.77, 0.252], zombie ? [0.26, 0.12, 0.03] : [0.2, 0.04, 0.035], zombie ? colors.shirt : colors.shoes);
     if (zombie) {
-        addEllipsoid("head", [-0.125, 1.99, 0.285], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
-        addEllipsoid("head", [0.125, 1.99, 0.285], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
+        addEllipsoid("head", [-0.12, 1.985, 0.275], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
+        addEllipsoid("head", [0.12, 1.985, 0.275], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
+    }
+    if (messyHair) {
+        addBox("head", [-0.18, 2.32, 0.08], [0.18, 0.1, 0.1], colors.hair);
+        addBox("head", [0.12, 2.3, -0.08], [0.11, 0.15, 0.09], colors.hair);
+        addBox("head", [-0.28, 2.1, 0.02], [0.06, 0.16, 0.12], colors.hair);
+        addBox("head", [0.28, 2.1, 0.02], [0.06, 0.16, 0.12], colors.hair);
     }
     if (mafia) {
-        addBox("head", [0, 1.995, 0.296], [0.49, 0.13, 0.05], colors.shoes);
+        addBox("head", [0, 1.99, 0.286], [0.49, 0.13, 0.05], colors.shoes);
     }
     if (options.boss) {
         addLoft("head", [0, 0, 0], [
@@ -306,48 +319,23 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
         ], [0.56, 0.06, 0.05], 12);
         addBox("head", [0.16, 2.11, -0.31], [0.15, 0.3, 0.06], [0.56, 0.06, 0.05]);
     }
-
-    // Rounded limbs.
-    for (const side of [-1, 1]) {
-        const suffix = side === -1 ? "L" : "R";
-        const sx = side * 0.62;
-        addEllipsoid(`upperArm${suffix}`, [sx, 1.52, 0], [0.165, 0.165, 0.17], colors.jacket, 10, 6);
-        addLoft(`upperArm${suffix}`, [sx, 0, 0], [
-            { y: 1.12, rx: 0.115, rz: 0.125 },
-            { y: 1.24, rx: 0.13, rz: 0.14 },
-            { y: 1.42, rx: 0.15, rz: 0.16 },
-            { y: 1.54, rx: 0.155, rz: 0.165 },
-        ], colors.jacket, 10);
-        addEllipsoid(`forearm${suffix}`, [sx, 1.13, 0], [0.125, 0.125, 0.135], colors.jacket, 10, 6);
-        addLoft(`forearm${suffix}`, [sx, 0, 0], [
-            { y: 0.77, rx: 0.1, rz: 0.11 },
-            { y: 0.9, rx: 0.115, rz: 0.125 },
-            { y: 1.08, rx: 0.12, rz: 0.13 },
-            { y: 1.16, rx: 0.12, rz: 0.13 },
-        ], colors.jacket, 10);
-        addEllipsoid(`hand${suffix}`, [sx, 0.72, 0.01], [0.12, 0.135, 0.125], colors.skin, 10, 6);
-        if (suffix === "R" && goldWatch) {
-            addLoft(`forearm${suffix}`, [sx, 0, 0], [
-                { y: 0.78, rx: 0.135, rz: 0.145 },
-                { y: 0.85, rx: 0.135, rz: 0.145 },
-            ], colors.gold, 10);
-        }
-        const lx = side * 0.22;
-        addEllipsoid(`thigh${suffix}`, [lx, 0.93, 0], [0.175, 0.16, 0.185], colors.pants, 10, 6);
-        addLoft(`thigh${suffix}`, [lx, 0, 0], [
-            { y: 0.5, rx: 0.14, rz: 0.15 },
-            { y: 0.68, rx: 0.155, rz: 0.165 },
-            { y: 0.86, rx: 0.17, rz: 0.18 },
-            { y: 0.98, rx: 0.17, rz: 0.18 },
-        ], colors.pants, 10);
-        addEllipsoid(`shin${suffix}`, [lx, 0.51, 0], [0.145, 0.135, 0.155], colors.pants, 10, 6);
-        addLoft(`shin${suffix}`, [lx, 0, 0], [
-            { y: 0.15, rx: 0.115, rz: 0.125 },
-            { y: 0.3, rx: 0.125, rz: 0.14 },
-            { y: 0.46, rx: 0.14, rz: 0.15 },
-            { y: 0.54, rx: 0.145, rz: 0.155 },
-        ], colors.pants, 10);
-        addEllipsoid(`foot${suffix}`, [lx, 0.085, 0.07], [0.17, 0.095, 0.255], colors.shoes, 12, 6);
+    if (goldWatch) {
+        addLoft("forearmR", [0.64, 0, 0], [
+            { y: 0.78, rx: 0.145, rz: 0.15 },
+            { y: 0.85, rx: 0.145, rz: 0.15 },
+        ], colors.gold, 12);
+    }
+    if (options.hat) {
+        const hatColor = colors.hat ?? [0.48, 0.28, 0.11];
+        addLoft("head", [0, 0, 0], [
+            { y: 2.27, rx: 0.45, rz: 0.4 },
+            { y: 2.34, rx: 0.42, rz: 0.37 },
+        ], hatColor, 18);
+        addLoft("head", [0, 0, 0], [
+            { y: 2.32, rx: 0.24, rz: 0.23 },
+            { y: 2.42, rx: 0.22, rz: 0.21 },
+            { y: 2.54, rx: 0.18, rz: 0.17 },
+        ], hatColor, 14);
     }
 
     const mesh = new BABYLON.Mesh(`${name}SkinnedMesh`, scene);

@@ -7,6 +7,7 @@ import {
 import { getAimTarget, isAiming } from "./aiming.js";
 import { GAMEPAD_BUTTONS, consumeGamepadButton, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
 import { getMobileMoveInput } from "./mobileInput.js";
+import { createRiggedHumanoid } from "./rigged.js";
 
 const PLAYER_HEIGHT = 2;
 const PLAYER_HALF_HEIGHT = PLAYER_HEIGHT / 2;
@@ -41,6 +42,9 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
     mesh.position.set(0, PLAYER_HALF_HEIGHT, 0);
     loadPlayerModel(scene, mesh);
 
+    const socketObserver = scene.onAfterRenderObservable.add(() => {
+        updatePlayerHandSocket(mesh);
+    });
     const observer = scene.onBeforeRenderObservable.add(() => {
         const deltaSeconds = scene.getEngine().getDeltaTime() / 1000;
         damageFlash = Math.max(0, damageFlash - deltaSeconds * 1.7);
@@ -137,6 +141,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         },
         dispose() {
             scene.onBeforeRenderObservable.remove(observer);
+            scene.onAfterRenderObservable.remove(socketObserver);
             input.dispose();
             mesh.dispose(false, true);
         },
@@ -254,54 +259,40 @@ function createPlayerMesh(scene) {
 }
 
 function createBlockHumanoid(scene, parent) {
-    const skin = makeMaterial(scene, "playerSkin", 0.78, 0.58, 0.42);
-    const shirt = makeMaterial(scene, "playerShirt", 0.13, 0.3, 0.72);
-    const pants = makeMaterial(scene, "playerPants", 0.12, 0.13, 0.16);
-    const shoes = makeMaterial(scene, "playerShoes", 0.035, 0.035, 0.04);
-    const hair = makeMaterial(scene, "playerHair", 0.08, 0.045, 0.025);
-    const hat = makeMaterial(scene, "playerHat", 0.48, 0.28, 0.11);
-
-    const fallbackModel = new BABYLON.TransformNode("playerBlockHumanoid", scene);
-    fallbackModel.parent = parent;
+    const playerRig = createRiggedHumanoid(scene, parent, {
+        name: "player",
+        formal: false,
+        goldChain: false,
+        goldWatch: false,
+        eyeBags: false,
+        messyHair: false,
+        hat: true,
+        colors: {
+            skin: [0.78, 0.58, 0.42],
+            jacket: [0.13, 0.3, 0.72],
+            jacketDark: [0.09, 0.2, 0.49],
+            pants: [0.12, 0.13, 0.16],
+            shoes: [0.035, 0.035, 0.04],
+            hair: [0.08, 0.045, 0.025],
+            shirt: [0.8, 0.78, 0.7],
+            hat: [0.48, 0.28, 0.11],
+        },
+    });
+    const fallbackModel = playerRig.root;
     fallbackModel.position.y = -PLAYER_HALF_HEIGHT;
 
-    const torso = addBodySphere(scene, fallbackModel, "playerTorso", 1, [0, 1.12, 0], [0.88, 0.98, 0.5], shirt, 12, 8);
-    addBodySphere(scene, fallbackModel, "playerWaist", 1, [0, 0.83, 0], [0.76, 0.46, 0.46], pants, 12, 7);
-    addBodyCylinder(scene, fallbackModel, "playerNeck", { diameterTop: 0.24, diameterBottom: 0.28, height: 0.2, tessellation: 10 }, [0, 1.6, 0], skin);
-    addBodySphere(scene, fallbackModel, "playerHead", 1, [0, 1.94, 0], [0.57, 0.61, 0.52], skin, 14, 9);
-    addBodySphere(scene, fallbackModel, "playerJaw", 1, [0, 1.78, 0.04], [0.44, 0.3, 0.42], skin, 12, 7);
-    addBodySphere(scene, fallbackModel, "playerHair", 1, [0, 2.17, -0.02], [0.6, 0.34, 0.54], hair, 12, 7);
-    addBodyCylinder(scene, fallbackModel, "playerHatBrim", { diameter: 0.86, height: 0.075, tessellation: 20 }, [0, 2.34, 0.03], hat).scaling.z = 0.86;
-    addBodySphere(scene, fallbackModel, "playerHatCrown", 1, [0, 2.5, -0.02], [0.5, 0.3, 0.43], hat, 12, 7);
-
-    const leftArm = createLimb(scene, fallbackModel, "playerLeftArm", [-0.58, 1.17, 0], shirt, skin);
-    const rightArm = createLimb(scene, fallbackModel, "playerRightArm", [0.58, 1.17, 0], shirt, skin);
-    const leftLeg = createLeg(scene, fallbackModel, "playerLeftLeg", [-0.22, 0.38, 0], pants, shoes);
-    const rightLeg = createLeg(scene, fallbackModel, "playerRightLeg", [0.22, 0.38, 0], pants, shoes);
-    const buttJigglePivot = new BABYLON.TransformNode("playerButtJigglePivot", scene);
-    buttJigglePivot.parent = fallbackModel;
-    buttJigglePivot.position.set(0, 0.79, -0.2);
-    for (const side of [-1, 1]) {
-        const glute = BABYLON.MeshBuilder.CreateSphere("playerSoftHip", { diameter: 0.42, segments: 10 }, scene);
-        glute.parent = buttJigglePivot;
-        glute.position.set(side * 0.17, -0.08, -0.035);
-        glute.scaling.set(1, 0.82, 0.78);
-        glute.material = pants;
-    }
     const rightHandSocket = new BABYLON.TransformNode("playerRightHandSocket", scene);
-    rightHandSocket.parent = rightArm;
-    rightHandSocket.position.set(0, -0.74, 0.16);
+    rightHandSocket.parent = parent;
+    rightHandSocket.position.set(0, 0.45, 0.1);
 
     return {
+        ...playerRig,
         fallbackModel,
-        torso,
-        leftArm,
-        rightArm,
-        leftLeg,
-        rightLeg,
-        buttJigglePivot,
+        handBone: playerRig.bones.handR,
+        buttJigglePivot: null,
         buttMotion: { pitch: 0, roll: 0, pitchVelocity: 0, rollVelocity: 0 },
         rightHandSocket,
+        socketPitch: 0,
         equippedMesh: null,
         walkTime: 0,
         shootPoseTime: 0,
@@ -315,74 +306,19 @@ function createBlockHumanoid(scene, parent) {
     };
 }
 
-function addBodySphere(scene, parent, name, diameter, position, scaling, material, segments = 12, rings = 8) {
-    const mesh = BABYLON.MeshBuilder.CreateSphere(name, { diameter, segments, slice: 1 }, scene);
-    mesh.parent = parent;
-    mesh.position.set(position[0], position[1], position[2]);
-    mesh.scaling.set(scaling[0], scaling[1], scaling[2]);
-    mesh.material = material;
-    return mesh;
-}
-
-function addBodyCylinder(scene, parent, name, options, position, material) {
-    const mesh = BABYLON.MeshBuilder.CreateCylinder(name, { tessellation: 12, ...options }, scene);
-    mesh.parent = parent;
-    mesh.position.set(position[0], position[1], position[2]);
-    mesh.material = material;
-    return mesh;
-}
-
-function createLimb(scene, parent, name, position, sleeveMaterial, handMaterial) {
-    const limbRoot = new BABYLON.TransformNode(name, scene);
-    limbRoot.parent = parent;
-    limbRoot.position.set(position[0], position[1], position[2]);
-
-    const sleeve = BABYLON.MeshBuilder.CreateCylinder(`${name}Sleeve`, { diameterTop: 0.25, diameterBottom: 0.29, height: 0.56, tessellation: 10 }, scene);
-    sleeve.parent = limbRoot;
-    sleeve.position.set(0, -0.16, 0);
-    sleeve.material = sleeveMaterial;
-    const shoulder = BABYLON.MeshBuilder.CreateSphere(`${name}Shoulder`, { diameter: 0.34, segments: 10 }, scene);
-    shoulder.parent = limbRoot;
-    shoulder.position.set(0, 0.1, 0);
-    shoulder.material = sleeveMaterial;
-    const elbow = BABYLON.MeshBuilder.CreateSphere(`${name}Elbow`, { diameter: 0.24, segments: 9 }, scene);
-    elbow.parent = limbRoot;
-    elbow.position.set(0, -0.44, 0);
-    elbow.material = sleeveMaterial;
-    const hand = BABYLON.MeshBuilder.CreateSphere(`${name}Hand`, { diameter: 0.26, segments: 10 }, scene);
-    hand.parent = limbRoot;
-    hand.position.set(0, -0.6, 0.01);
-    hand.scaling.set(0.95, 1.08, 1);
-    hand.material = handMaterial;
-    return limbRoot;
-}
-
-function createLeg(scene, parent, name, position, pantsMaterial, shoeMaterial) {
-    const legRoot = new BABYLON.TransformNode(name, scene);
-    legRoot.parent = parent;
-    legRoot.position.set(position[0], position[1], position[2]);
-
-    const pants = BABYLON.MeshBuilder.CreateCylinder(`${name}Pants`, { diameterTop: 0.32, diameterBottom: 0.28, height: 0.66, tessellation: 10 }, scene);
-    pants.parent = legRoot;
-    pants.position.set(0, -0.08, 0);
-    pants.material = pantsMaterial;
-    const knee = BABYLON.MeshBuilder.CreateSphere(`${name}Knee`, { diameter: 0.29, segments: 9 }, scene);
-    knee.parent = legRoot;
-    knee.position.set(0, -0.25, 0.01);
-    knee.material = pantsMaterial;
-    const shoe = BABYLON.MeshBuilder.CreateSphere(`${name}Shoe`, { diameter: 1, segments: 10 }, scene);
-    shoe.parent = legRoot;
-    shoe.position.set(0, -0.49, 0.08);
-    shoe.scaling.set(0.35, 0.2, 0.52);
-    shoe.material = shoeMaterial;
-    return legRoot;
-}
-
-function makeMaterial(scene, name, r, g, b) {
-    const material = new BABYLON.StandardMaterial(name, scene);
-    material.diffuseColor = new BABYLON.Color3(r, g, b);
-    material.specularColor = new BABYLON.Color3(0.025, 0.025, 0.025);
-    return material;
+function updatePlayerHandSocket(playerMesh) {
+    const model = playerMesh.metadata;
+    if (!model?.rightHandSocket || !model.handBone || !model.root?.isEnabled()) {
+        return;
+    }
+    const bone = model.handBone.getAbsolutePosition();
+    const root = model.root;
+    model.rightHandSocket.position.set(
+        root.position.x + bone.x * root.scaling.x,
+        root.position.y + bone.y * root.scaling.y,
+        root.position.z + bone.z * root.scaling.z,
+    );
+    model.rightHandSocket.rotation.x = model.socketPitch;
 }
 
 function equipItem({ scene, playerModel, itemId }) {
@@ -646,41 +582,46 @@ function applyCutscenePose(mesh, poseName) {
         playerModel.aimPitchTarget = 0;
     }
 
+    const controller = playerModel?.controller;
     if (playerModel?.fallbackModel) {
         playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT;
         playerModel.fallbackModel.scaling.y = 1;
-        playerModel.torso.rotation.x = 0;
-        playerModel.leftArm.rotation.x = 0;
-        playerModel.leftArm.rotation.z = 0;
-        playerModel.rightArm.rotation.x = 0;
-        playerModel.rightArm.rotation.z = 0;
-        playerModel.leftLeg.rotation.x = 0;
-        playerModel.leftLeg.rotation.z = 0;
-        playerModel.rightLeg.rotation.x = 0;
-        playerModel.rightLeg.rotation.z = 0;
     }
+    if (!controller) {
+        return;
+    }
+    controller.reset();
 
     if (poseName === "lying") {
         mesh.rotation.z = BABYLON.Tools.ToRadians(86);
         mesh.rotation.x = BABYLON.Tools.ToRadians(-4);
         mesh.position.y = 0.44;
 
-        if (playerModel?.fallbackModel) {
-            playerModel.torso.rotation.x = BABYLON.Tools.ToRadians(-8);
-            playerModel.leftArm.rotation.x = BABYLON.Tools.ToRadians(18);
-            playerModel.rightArm.rotation.x = BABYLON.Tools.ToRadians(-22);
-            playerModel.leftLeg.rotation.x = BABYLON.Tools.ToRadians(9);
-            playerModel.rightLeg.rotation.x = BABYLON.Tools.ToRadians(-13);
-        }
+        controller.add("spine", BABYLON.Tools.ToRadians(-8), 0, 0);
+        controller.add("chest", BABYLON.Tools.ToRadians(-4), 0, 0);
+        controller.add("head", BABYLON.Tools.ToRadians(-10), 0, 0);
+        controller.add("upperArmL", BABYLON.Tools.ToRadians(18), 0, -0.35);
+        controller.add("upperArmR", BABYLON.Tools.ToRadians(-22), 0, 0.35);
+        controller.add("forearmL", -0.3, 0, 0);
+        controller.add("forearmR", -0.25, 0, 0);
+        controller.add("thighL", BABYLON.Tools.ToRadians(9), 0, -0.08);
+        controller.add("thighR", BABYLON.Tools.ToRadians(-13), 0, 0.08);
+        controller.add("shinL", 0.18, 0, 0);
+        controller.add("shinR", 0.12, 0, 0);
+        controller.flushPose(0);
         return;
     }
 
-    if (poseName === "dazed" && playerModel?.fallbackModel) {
-        playerModel.torso.rotation.x = BABYLON.Tools.ToRadians(7);
-        playerModel.leftArm.rotation.x = BABYLON.Tools.ToRadians(16);
-        playerModel.rightArm.rotation.x = BABYLON.Tools.ToRadians(14);
-        playerModel.leftLeg.rotation.x = BABYLON.Tools.ToRadians(-4);
-        playerModel.rightLeg.rotation.x = BABYLON.Tools.ToRadians(4);
+    if (poseName === "dazed") {
+        controller.add("spine", BABYLON.Tools.ToRadians(7), 0, 0);
+        controller.add("head", BABYLON.Tools.ToRadians(12), 0, 0);
+        controller.add("upperArmL", BABYLON.Tools.ToRadians(16), 0, -0.18);
+        controller.add("upperArmR", BABYLON.Tools.ToRadians(14), 0, 0.18);
+        controller.add("forearmL", -0.2, 0, 0);
+        controller.add("forearmR", -0.2, 0, 0);
+        controller.add("thighL", BABYLON.Tools.ToRadians(-4), 0, 0);
+        controller.add("thighR", BABYLON.Tools.ToRadians(4), 0, 0);
+        controller.flushPose(0);
     }
 }
 
@@ -762,15 +703,29 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
 
     playerModel.fallbackModel.scaling.y = 1 - 0.34 * crouch;
     playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob - 0.05 * crouch;
-    playerModel.torso.rotation.x = torsoX;
-    playerModel.leftArm.rotation.x = leftArmX;
-    playerModel.rightArm.rotation.x = rightArmX;
-    playerModel.leftArm.rotation.z = leftArmZ;
-    playerModel.rightArm.rotation.z = rightArmZ;
-    playerModel.leftLeg.rotation.x = leftLegX;
-    playerModel.rightLeg.rotation.x = rightLegX;
-    playerModel.leftLeg.rotation.z = -0.1 * crouch;
-    playerModel.rightLeg.rotation.z = 0.1 * crouch;
+    playerModel.socketPitch = rightArmX;
+
+    const controller = playerModel.controller;
+    if (!controller) {
+        return;
+    }
+    controller.resetPose();
+    controller.add("spine", torsoX * 0.55, 0, 0);
+    controller.add("chest", torsoX * 0.45, 0, 0);
+    controller.add("head", -playerModel.aimPitch * 0.3 * aimBlend - torsoX * 0.25, 0, 0);
+    controller.add("upperArmL", leftArmX, 0, leftArmZ);
+    controller.add("upperArmR", rightArmX, 0, rightArmZ);
+    const elbowBendL = 0.16 + Math.max(0, -leftArmX) * 0.42;
+    const elbowBendR = 0.16 + Math.max(0, -rightArmX) * 0.42;
+    controller.add("forearmL", -elbowBendL, 0, -leftArmZ * 0.4);
+    controller.add("forearmR", -elbowBendR, 0, -rightArmZ * 0.4);
+    controller.add("thighL", leftLegX, 0, -0.1 * crouch);
+    controller.add("thighR", rightLegX, 0, 0.1 * crouch);
+    controller.add("shinL", Math.max(0, -stride) * 0.75 + crouch * 1.15, 0, 0);
+    controller.add("shinR", Math.max(0, -counterStride) * 0.75 + crouch * 1.15, 0, 0);
+    controller.add("footL", -crouch * 0.35 - Math.max(0, stride) * 0.2, 0, 0);
+    controller.add("footR", -crouch * 0.35 - Math.max(0, counterStride) * 0.2, 0, 0);
+    controller.flushPose(0);
 }
 
 function clamp(value, min, max) {
