@@ -265,15 +265,17 @@ function createBlockHumanoid(scene, parent) {
     fallbackModel.parent = parent;
     fallbackModel.position.y = -PLAYER_HALF_HEIGHT;
 
-    const torso = addBodyBox(scene, fallbackModel, "playerTorso", { width: 0.82, height: 0.85, depth: 0.42 }, [0, 1.1, 0], shirt);
-    addBodyBox(scene, fallbackModel, "playerNeck", { width: 0.28, height: 0.16, depth: 0.24 }, [0, 1.6, 0], skin);
-    addBodyBox(scene, fallbackModel, "playerHead", { width: 0.56, height: 0.56, depth: 0.5 }, [0, 1.95, 0], skin);
-    addBodyBox(scene, fallbackModel, "playerHair", { width: 0.6, height: 0.16, depth: 0.54 }, [0, 2.27, -0.02], hair);
-    addBodyBox(scene, fallbackModel, "playerHatBrim", { width: 0.82, height: 0.08, depth: 0.7 }, [0, 2.34, 0.03], hat);
-    addBodyBox(scene, fallbackModel, "playerHatCrown", { width: 0.52, height: 0.26, depth: 0.44 }, [0, 2.5, -0.02], hat);
+    const torso = addBodySphere(scene, fallbackModel, "playerTorso", 1, [0, 1.12, 0], [0.88, 0.98, 0.5], shirt, 12, 8);
+    addBodySphere(scene, fallbackModel, "playerWaist", 1, [0, 0.83, 0], [0.76, 0.46, 0.46], pants, 12, 7);
+    addBodyCylinder(scene, fallbackModel, "playerNeck", { diameterTop: 0.24, diameterBottom: 0.28, height: 0.2, tessellation: 10 }, [0, 1.6, 0], skin);
+    addBodySphere(scene, fallbackModel, "playerHead", 1, [0, 1.94, 0], [0.57, 0.61, 0.52], skin, 14, 9);
+    addBodySphere(scene, fallbackModel, "playerJaw", 1, [0, 1.78, 0.04], [0.44, 0.3, 0.42], skin, 12, 7);
+    addBodySphere(scene, fallbackModel, "playerHair", 1, [0, 2.17, -0.02], [0.6, 0.34, 0.54], hair, 12, 7);
+    addBodyCylinder(scene, fallbackModel, "playerHatBrim", { diameter: 0.86, height: 0.075, tessellation: 20 }, [0, 2.34, 0.03], hat).scaling.z = 0.86;
+    addBodySphere(scene, fallbackModel, "playerHatCrown", 1, [0, 2.5, -0.02], [0.5, 0.3, 0.43], hat, 12, 7);
 
-    const leftArm = createLimb(scene, fallbackModel, "playerLeftArm", [-0.62, 1.16, 0], shirt, skin);
-    const rightArm = createLimb(scene, fallbackModel, "playerRightArm", [0.62, 1.16, 0], shirt, skin);
+    const leftArm = createLimb(scene, fallbackModel, "playerLeftArm", [-0.58, 1.17, 0], shirt, skin);
+    const rightArm = createLimb(scene, fallbackModel, "playerRightArm", [0.58, 1.17, 0], shirt, skin);
     const leftLeg = createLeg(scene, fallbackModel, "playerLeftLeg", [-0.22, 0.38, 0], pants, shoes);
     const rightLeg = createLeg(scene, fallbackModel, "playerRightLeg", [0.22, 0.38, 0], pants, shoes);
     const buttJigglePivot = new BABYLON.TransformNode("playerButtJigglePivot", scene);
@@ -313,14 +315,45 @@ function createBlockHumanoid(scene, parent) {
     };
 }
 
+function addBodySphere(scene, parent, name, diameter, position, scaling, material, segments = 12, rings = 8) {
+    const mesh = BABYLON.MeshBuilder.CreateSphere(name, { diameter, segments, slice: 1 }, scene);
+    mesh.parent = parent;
+    mesh.position.set(position[0], position[1], position[2]);
+    mesh.scaling.set(scaling[0], scaling[1], scaling[2]);
+    mesh.material = material;
+    return mesh;
+}
+
+function addBodyCylinder(scene, parent, name, options, position, material) {
+    const mesh = BABYLON.MeshBuilder.CreateCylinder(name, { tessellation: 12, ...options }, scene);
+    mesh.parent = parent;
+    mesh.position.set(position[0], position[1], position[2]);
+    mesh.material = material;
+    return mesh;
+}
+
 function createLimb(scene, parent, name, position, sleeveMaterial, handMaterial) {
     const limbRoot = new BABYLON.TransformNode(name, scene);
     limbRoot.parent = parent;
     limbRoot.position.set(position[0], position[1], position[2]);
 
-    addBodyBox(scene, limbRoot, `${name}Sleeve`, { width: 0.26, height: 0.58, depth: 0.28 }, [0, -0.18, 0], sleeveMaterial);
-    addBodyBox(scene, limbRoot, `${name}Hand`, { width: 0.25, height: 0.24, depth: 0.26 }, [0, -0.6, 0], handMaterial);
-
+    const sleeve = BABYLON.MeshBuilder.CreateCylinder(`${name}Sleeve`, { diameterTop: 0.25, diameterBottom: 0.29, height: 0.56, tessellation: 10 }, scene);
+    sleeve.parent = limbRoot;
+    sleeve.position.set(0, -0.16, 0);
+    sleeve.material = sleeveMaterial;
+    const shoulder = BABYLON.MeshBuilder.CreateSphere(`${name}Shoulder`, { diameter: 0.34, segments: 10 }, scene);
+    shoulder.parent = limbRoot;
+    shoulder.position.set(0, 0.1, 0);
+    shoulder.material = sleeveMaterial;
+    const elbow = BABYLON.MeshBuilder.CreateSphere(`${name}Elbow`, { diameter: 0.24, segments: 9 }, scene);
+    elbow.parent = limbRoot;
+    elbow.position.set(0, -0.44, 0);
+    elbow.material = sleeveMaterial;
+    const hand = BABYLON.MeshBuilder.CreateSphere(`${name}Hand`, { diameter: 0.26, segments: 10 }, scene);
+    hand.parent = limbRoot;
+    hand.position.set(0, -0.6, 0.01);
+    hand.scaling.set(0.95, 1.08, 1);
+    hand.material = handMaterial;
     return limbRoot;
 }
 
@@ -329,18 +362,20 @@ function createLeg(scene, parent, name, position, pantsMaterial, shoeMaterial) {
     legRoot.parent = parent;
     legRoot.position.set(position[0], position[1], position[2]);
 
-    addBodyBox(scene, legRoot, `${name}Pants`, { width: 0.31, height: 0.68, depth: 0.34 }, [0, -0.08, 0], pantsMaterial);
-    addBodyBox(scene, legRoot, `${name}Shoe`, { width: 0.34, height: 0.18, depth: 0.48 }, [0, -0.5, 0.06], shoeMaterial);
-
+    const pants = BABYLON.MeshBuilder.CreateCylinder(`${name}Pants`, { diameterTop: 0.32, diameterBottom: 0.28, height: 0.66, tessellation: 10 }, scene);
+    pants.parent = legRoot;
+    pants.position.set(0, -0.08, 0);
+    pants.material = pantsMaterial;
+    const knee = BABYLON.MeshBuilder.CreateSphere(`${name}Knee`, { diameter: 0.29, segments: 9 }, scene);
+    knee.parent = legRoot;
+    knee.position.set(0, -0.25, 0.01);
+    knee.material = pantsMaterial;
+    const shoe = BABYLON.MeshBuilder.CreateSphere(`${name}Shoe`, { diameter: 1, segments: 10 }, scene);
+    shoe.parent = legRoot;
+    shoe.position.set(0, -0.49, 0.08);
+    shoe.scaling.set(0.35, 0.2, 0.52);
+    shoe.material = shoeMaterial;
     return legRoot;
-}
-
-function addBodyBox(scene, parent, name, size, position, material) {
-    const mesh = BABYLON.MeshBuilder.CreateBox(name, size, scene);
-    mesh.parent = parent;
-    mesh.position.set(position[0], position[1], position[2]);
-    mesh.material = material;
-    return mesh;
 }
 
 function makeMaterial(scene, name, r, g, b) {

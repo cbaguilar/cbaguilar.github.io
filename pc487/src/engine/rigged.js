@@ -28,6 +28,7 @@ function getRiggedMaterial(scene) {
         sharedMaterial.specularColor = new BABYLON.Color3(0.035, 0.035, 0.035);
         sharedMaterial.useVertexColors = true;
         sharedMaterial.backFaceCulling = false;
+        sharedMaterial.twoSidedLighting = true;
     }
     return sharedMaterial;
 }
@@ -77,7 +78,6 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
     skeleton.bones = Object.values(bones);
 
     const positions = [];
-    const normalsSource = [];
     const indices = [];
     const colorsData = [];
     const matricesIndices = [];
@@ -87,6 +87,89 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
     const BONE_INDEX = {};
     for (let i = 0; i < BONE_DEFS.length; i += 1) {
         BONE_INDEX[BONE_DEFS[i].name] = i;
+    }
+
+    function pushVertex(boneIndex, x, y, z, color) {
+        positions.push(x, y, z);
+        colorsData.push(color[0], color[1], color[2], 1);
+        matricesIndices.push(boneIndex, 0, 0, 0);
+        matricesWeights.push(1, 0, 0, 0);
+        return vertexCursor++;
+    }
+
+    function addLoft(boneName, center, sections, color, radial = 10) {
+        const boneIndex = BONE_INDEX[boneName] ?? 0;
+        const [cx, cy, cz] = center;
+        const rings = [];
+        for (const section of sections) {
+            const ring = [];
+            for (let i = 0; i < radial; i += 1) {
+                const angle = (i / radial) * Math.PI * 2;
+                ring.push(pushVertex(
+                    boneIndex,
+                    cx + Math.cos(angle) * section.rx,
+                    cy + section.y,
+                    cz + Math.sin(angle) * section.rz,
+                    section.color ?? color,
+                ));
+            }
+            rings.push(ring);
+        }
+        for (let r = 0; r < rings.length - 1; r += 1) {
+            const a = rings[r];
+            const b = rings[r + 1];
+            for (let i = 0; i < radial; i += 1) {
+                const j = (i + 1) % radial;
+                indices.push(a[i], a[j], b[j], a[i], b[j], b[i]);
+            }
+        }
+        const bottom = sections[0];
+        const top = sections[sections.length - 1];
+        const bottomCenter = pushVertex(boneIndex, cx, cy + bottom.y, cz, bottom.color ?? color);
+        const topCenter = pushVertex(boneIndex, cx, cy + top.y, cz, top.color ?? color);
+        for (let i = 0; i < radial; i += 1) {
+            const j = (i + 1) % radial;
+            indices.push(bottomCenter, rings[0][j], rings[0][i]);
+            indices.push(topCenter, rings[rings.length - 1][i], rings[rings.length - 1][j]);
+        }
+    }
+
+    function addEllipsoid(boneName, center, radii, color, segments = 12, rings = 7) {
+        const boneIndex = BONE_INDEX[boneName] ?? 0;
+        const [cx, cy, cz] = center;
+        const [rx, ry, rz] = radii;
+        const ringStart = vertexCursor;
+        for (let r = 1; r < rings; r += 1) {
+            const phi = (r / rings) * Math.PI;
+            const sinPhi = Math.sin(phi);
+            const y = cy + Math.cos(phi) * ry;
+            for (let s = 0; s < segments; s += 1) {
+                const theta = (s / segments) * Math.PI * 2;
+                pushVertex(
+                    boneIndex,
+                    cx + Math.cos(theta) * rx * sinPhi,
+                    y,
+                    cz + Math.sin(theta) * rz * sinPhi,
+                    color,
+                );
+            }
+        }
+        const top = pushVertex(boneIndex, cx, cy + ry, cz, color);
+        const bottom = pushVertex(boneIndex, cx, cy - ry, cz, color);
+        for (let s = 0; s < segments; s += 1) {
+            const next = (s + 1) % segments;
+            indices.push(top, ringStart + s, ringStart + next);
+            const bottomRing = ringStart + (rings - 2) * segments;
+            indices.push(bottom, bottomRing + next, bottomRing + s);
+        }
+        for (let r = 0; r < rings - 2; r += 1) {
+            const a = ringStart + r * segments;
+            const b = a + segments;
+            for (let s = 0; s < segments; s += 1) {
+                const next = (s + 1) % segments;
+                indices.push(a + s, b + s, b + next, a + s, b + next, a + next);
+            }
+        }
     }
 
     function addBox(boneName, center, size, color, rotationZ = 0) {
@@ -102,106 +185,169 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
             [-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz],
         ];
         const faces = [
-            [0, 1, 2, 3, 0, 0, -1], [5, 4, 7, 6, 0, 0, 1],
-            [4, 0, 3, 7, -1, 0, 0], [1, 5, 6, 2, 1, 0, 0],
-            [3, 2, 6, 7, 0, 1, 0], [4, 5, 1, 0, 0, -1, 0],
+            [0, 1, 2, 3], [5, 4, 7, 6],
+            [4, 0, 3, 7], [1, 5, 6, 2],
+            [3, 2, 6, 7], [4, 5, 1, 0],
         ];
         const boneIndex = BONE_INDEX[boneName] ?? 0;
-
         for (const face of faces) {
-            const [a, b, c, d, nx, ny, nz] = face;
             const base = vertexCursor;
-            for (const cornerIndex of [a, b, c, d]) {
+            for (const cornerIndex of face) {
                 const corner = corners[cornerIndex];
                 const rx = corner[0] * cos - corner[1] * sin;
                 const ry = corner[0] * sin + corner[1] * cos;
-                positions.push(cx + rx, cy + ry, cz + corner[2]);
-                normalsSource.push(nx, ny, nz);
-                colorsData.push(color[0], color[1], color[2], 1);
-                matricesIndices.push(boneIndex, 0, 0, 0);
-                matricesWeights.push(1, 0, 0, 0);
-                vertexCursor += 1;
+                pushVertex(boneIndex, cx + rx, cy + ry, cz + corner[2], color);
             }
             indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
         }
     }
 
-    // Slacks and suit jacket.
-    addBox("hips", [0, 0.95, 0], [0.76, 0.35, 0.4], colors.pants);
-    addBox("hips", [0, 1.02, 0.01], [0.85, 0.3, 0.45], colors.jacketDark);
-    addBox("spine", [0, 1.2, 0], [0.79, 0.34, 0.41], colors.jacket);
-    addBox("chest", [0, 1.46, 0], [0.86, 0.42, 0.44], colors.jacket);
+    // Rounded, tapered forms instead of blocky boxes.
+    addLoft("hips", [0, 0, 0], [
+        { y: 0.78, rx: 0.3, rz: 0.2 },
+        { y: 0.92, rx: 0.36, rz: 0.23 },
+        { y: 1.06, rx: 0.37, rz: 0.235 },
+    ], colors.pants, 12);
+    addLoft("hips", [0, 0, 0.01], [
+        { y: 0.84, rx: 0.35, rz: 0.225, color: colors.jacketDark },
+        { y: 1.02, rx: 0.42, rz: 0.25, color: colors.jacketDark },
+        { y: 1.13, rx: 0.42, rz: 0.245, color: colors.jacketDark },
+    ], colors.jacketDark, 12);
+    addLoft("spine", [0, 0, 0], [
+        { y: 1.03, rx: 0.38, rz: 0.23 },
+        { y: 1.17, rx: 0.4, rz: 0.24 },
+        { y: 1.32, rx: 0.405, rz: 0.24 },
+    ], colors.jacket, 14);
+    addLoft("chest", [0, 0, 0], [
+        { y: 1.3, rx: 0.4, rz: 0.235 },
+        { y: 1.44, rx: 0.435, rz: 0.255 },
+        { y: 1.57, rx: 0.44, rz: 0.245 },
+        { y: 1.68, rx: 0.35, rz: 0.21 },
+        { y: 1.74, rx: 0.22, rz: 0.16 },
+    ], colors.jacket, 14);
     if (formal) {
-        addBox("chest", [0, 1.38, 0.225], [0.34, 0.48, 0.045], colors.shirt);
-        addBox("chest", [-0.12, 1.62, 0.215], [0.14, 0.13, 0.06], colors.shirt);
-        addBox("chest", [0.12, 1.62, 0.215], [0.14, 0.13, 0.06], colors.shirt);
-        addBox("chest", [0, 1.37, 0.25], [0.085, 0.44, 0.045], colors.tie, tieTilt);
-        addBox("chest", [0, 1.6, 0.24], [0.13, 0.1, 0.06], colors.tie);
-        addBox("chest", [-0.17, 1.44, 0.238], [0.12, 0.44, 0.04], colors.jacketDark, -0.2);
-        addBox("chest", [0.17, 1.44, 0.238], [0.12, 0.44, 0.04], colors.jacketDark, 0.2);
-        addBox("chest", [0.24, 1.53, 0.228], [0.12, 0.055, 0.03], colors.tie);
+        addBox("chest", [0, 1.38, 0.258], [0.32, 0.46, 0.035], colors.shirt);
+        addBox("chest", [-0.115, 1.6, 0.235], [0.14, 0.13, 0.06], colors.shirt);
+        addBox("chest", [0.115, 1.6, 0.235], [0.14, 0.13, 0.06], colors.shirt);
+        addBox("chest", [0, 1.37, 0.275], [0.085, 0.43, 0.045], colors.tie, tieTilt);
+        addBox("chest", [0, 1.585, 0.262], [0.13, 0.1, 0.055], colors.tie);
+        addBox("chest", [-0.165, 1.44, 0.262], [0.115, 0.42, 0.035], colors.jacketDark, -0.2);
+        addBox("chest", [0.165, 1.44, 0.262], [0.115, 0.42, 0.035], colors.jacketDark, 0.2);
+        addBox("chest", [0.23, 1.53, 0.25], [0.12, 0.055, 0.03], colors.tie);
     } else if (mafia) {
-        addBox("chest", [0, 1.42, 0.225], [0.28, 0.44, 0.045], colors.shirt);
+        addBox("chest", [0, 1.42, 0.258], [0.26, 0.42, 0.035], colors.shirt);
     }
     if (goldChain) {
-        addBox("chest", [0, 1.58, 0.245], [0.3, 0.035, 0.045], colors.gold);
+        addLoft("chest", [0, 0, 0], [
+            { y: 1.55, rx: 0.21, rz: 0.265 },
+            { y: 1.6, rx: 0.22, rz: 0.27 },
+            { y: 1.63, rx: 0.2, rz: 0.255 },
+        ], colors.gold, 12);
     }
     if (mafia) {
-        addBox("chest", [0, 1.45, 0.25], [0.11, 0.13, 0.045], colors.gold);
+        addEllipsoid("chest", [0, 1.44, 0.268], [0.07, 0.09, 0.035], colors.gold, 8, 5);
     }
 
-    // Neck and head.
-    addBox("neck", [0, 1.66, 0], [0.26, 0.18, 0.24], colors.skin);
-    addBox("head", [0, 1.94, 0], [0.55, 0.57, 0.5], colors.skin);
-    addBox("head", [0, 1.81, 0.03], [0.44, 0.22, 0.46], colors.skin);
-    addBox("head", [0, 2.25, -0.02], [0.59, 0.17, 0.54], colors.hair);
+    addLoft("neck", [0, 0, 0], [
+        { y: 1.56, rx: 0.135, rz: 0.13 },
+        { y: 1.63, rx: 0.12, rz: 0.115 },
+        { y: 1.72, rx: 0.115, rz: 0.11 },
+    ], colors.skin, 10);
+    addEllipsoid("head", [0, 1.96, 0], [0.275, 0.305, 0.26], colors.skin, 14, 9);
+    addEllipsoid("head", [0, 1.78, 0.045], [0.22, 0.14, 0.21], colors.skin, 12, 7);
+    addEllipsoid("head", [0, 2.16, -0.025], [0.29, 0.2, 0.27], colors.hair, 12, 7);
     if (messyHair) {
         addBox("head", [-0.18, 2.34, 0.08], [0.18, 0.1, 0.1], colors.hair);
         addBox("head", [0.12, 2.32, -0.08], [0.11, 0.15, 0.09], colors.hair);
         addBox("head", [-0.285, 2.12, 0.02], [0.06, 0.16, 0.12], colors.hair);
         addBox("head", [0.285, 2.12, 0.02], [0.06, 0.16, 0.12], colors.hair);
     }
-    addBox("head", [-0.13, 1.97, 0.255], [0.11, 0.075, 0.035], colors.eyeWhite);
-    addBox("head", [0.13, 1.97, 0.255], [0.11, 0.075, 0.035], colors.eyeWhite);
-    addBox("head", [-0.13, 1.965, 0.277], [0.045, 0.055, 0.025], colors.shoes);
-    addBox("head", [0.13, 1.965, 0.277], [0.045, 0.055, 0.025], colors.shoes);
+    addBox("head", [-0.125, 1.99, 0.265], [0.11, 0.075, 0.035], colors.eyeWhite);
+    addBox("head", [0.125, 1.99, 0.265], [0.11, 0.075, 0.035], colors.eyeWhite);
+    addBox("head", [-0.125, 1.985, 0.286], [0.045, 0.055, 0.025], colors.shoes);
+    addBox("head", [0.125, 1.985, 0.286], [0.045, 0.055, 0.025], colors.shoes);
     if (eyeBags) {
-        addBox("head", [-0.13, 1.89, 0.256], [0.15, 0.07, 0.03], colors.eyeBag);
-        addBox("head", [0.13, 1.89, 0.256], [0.15, 0.07, 0.03], colors.eyeBag);
+        addBox("head", [-0.125, 1.91, 0.266], [0.15, 0.07, 0.03], colors.eyeBag);
+        addBox("head", [0.125, 1.91, 0.266], [0.15, 0.07, 0.03], colors.eyeBag);
     }
-    addBox("head", [-0.13, 2.03, 0.258], [0.13, 0.035, 0.03], colors.hair, -0.12);
-    addBox("head", [0.13, 2.03, 0.258], [0.13, 0.035, 0.03], colors.hair, 0.12);
-    addBox("head", [0, 1.9, 0.27], [0.085, 0.15, 0.1], colors.skin);
-    addBox("head", [0, 1.76, 0.257], zombie ? [0.26, 0.12, 0.03] : [0.2, 0.04, 0.035], zombie ? colors.shirt : colors.shoes);
+    addBox("head", [-0.125, 2.05, 0.268], [0.13, 0.035, 0.03], colors.hair, -0.12);
+    addBox("head", [0.125, 2.05, 0.268], [0.13, 0.035, 0.03], colors.hair, 0.12);
+    addEllipsoid("head", [0, 1.93, 0.28], [0.045, 0.075, 0.05], colors.skin, 8, 5);
+    addBox("head", [0, 1.78, 0.267], zombie ? [0.26, 0.12, 0.03] : [0.2, 0.04, 0.035], zombie ? colors.shirt : colors.shoes);
     if (zombie) {
-        addBox("head", [-0.13, 1.97, 0.26], [0.12, 0.085, 0.04], [0.95, 0.88, 0.22]);
-        addBox("head", [0.13, 1.97, 0.26], [0.12, 0.085, 0.04], [0.95, 0.88, 0.22]);
+        addEllipsoid("head", [-0.125, 1.99, 0.285], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
+        addEllipsoid("head", [0.125, 1.99, 0.285], [0.065, 0.045, 0.03], [0.95, 0.88, 0.22], 8, 5);
     }
     if (mafia) {
-        addBox("head", [0, 1.975, 0.285], [0.5, 0.13, 0.05], colors.shoes);
+        addBox("head", [0, 1.995, 0.296], [0.49, 0.13, 0.05], colors.shoes);
     }
     if (options.boss) {
-        addBox("head", [0, 2.36, 0], [1.16, 0.07, 1.02], [0.02, 0.02, 0.025]);
-        addBox("head", [0, 2.51, 0], [0.4, 0.26, 0.42], [0.02, 0.02, 0.025]);
-        addBox("head", [0, 2.4, 0], [0.48, 0.06, 0.48], colors.gold);
+        addLoft("head", [0, 0, 0], [
+            { y: 2.33, rx: 0.58, rz: 0.51 },
+            { y: 2.39, rx: 0.58, rz: 0.51 },
+        ], [0.02, 0.02, 0.025], 18);
+        addLoft("head", [0, 0, 0], [
+            { y: 2.38, rx: 0.21, rz: 0.21 },
+            { y: 2.63, rx: 0.18, rz: 0.18 },
+        ], [0.02, 0.02, 0.025], 14);
+        addLoft("head", [0, 0, 0], [
+            { y: 2.4, rx: 0.24, rz: 0.24 },
+            { y: 2.45, rx: 0.24, rz: 0.24 },
+        ], colors.gold, 14);
     } else if (options.bandana) {
-        addBox("head", [0, 2.27, 0], [0.61, 0.14, 0.57], [0.56, 0.06, 0.05]);
-        addBox("head", [0.16, 2.13, -0.3], [0.16, 0.32, 0.07], [0.56, 0.06, 0.05]);
-        addBox("head", [0, 2.36, 0], [0.58, 0.16, 0.56], [0.02, 0.02, 0.025]);
+        addLoft("head", [0, 0, 0], [
+            { y: 2.2, rx: 0.3, rz: 0.275 },
+            { y: 2.34, rx: 0.305, rz: 0.28 },
+            { y: 2.42, rx: 0.245, rz: 0.22 },
+        ], [0.02, 0.02, 0.025], 12);
+        addLoft("head", [0, 0, 0], [
+            { y: 2.2, rx: 0.305, rz: 0.28 },
+            { y: 2.3, rx: 0.305, rz: 0.28 },
+        ], [0.56, 0.06, 0.05], 12);
+        addBox("head", [0.16, 2.11, -0.31], [0.15, 0.3, 0.06], [0.56, 0.06, 0.05]);
     }
 
-    // Arms.
+    // Rounded limbs.
     for (const side of [-1, 1]) {
         const suffix = side === -1 ? "L" : "R";
-        addBox(`upperArm${suffix}`, [side * 0.62, 1.33, 0], [0.26, 0.42, 0.28], colors.jacket);
-        addBox(`forearm${suffix}`, [side * 0.62, 0.93, 0], [0.24, 0.38, 0.26], colors.jacket);
-        addBox(`hand${suffix}`, [side * 0.62, 0.75, 0], [0.24, 0.23, 0.25], colors.skin);
-        addBox(`thigh${suffix}`, [side * 0.22, 0.72, 0], [0.31, 0.42, 0.34], colors.pants);
-        addBox(`shin${suffix}`, [side * 0.22, 0.33, 0], [0.28, 0.38, 0.31], colors.pants);
-        addBox(`foot${suffix}`, [side * 0.22, 0.09, 0.06], [0.34, 0.18, 0.48], colors.shoes);
-    }
-    if (goldWatch) {
-        addBox("forearmR", [0.62, 0.8, 0], [0.29, 0.08, 0.31], colors.gold);
+        const sx = side * 0.62;
+        addEllipsoid(`upperArm${suffix}`, [sx, 1.52, 0], [0.165, 0.165, 0.17], colors.jacket, 10, 6);
+        addLoft(`upperArm${suffix}`, [sx, 0, 0], [
+            { y: 1.12, rx: 0.115, rz: 0.125 },
+            { y: 1.24, rx: 0.13, rz: 0.14 },
+            { y: 1.42, rx: 0.15, rz: 0.16 },
+            { y: 1.54, rx: 0.155, rz: 0.165 },
+        ], colors.jacket, 10);
+        addEllipsoid(`forearm${suffix}`, [sx, 1.13, 0], [0.125, 0.125, 0.135], colors.jacket, 10, 6);
+        addLoft(`forearm${suffix}`, [sx, 0, 0], [
+            { y: 0.77, rx: 0.1, rz: 0.11 },
+            { y: 0.9, rx: 0.115, rz: 0.125 },
+            { y: 1.08, rx: 0.12, rz: 0.13 },
+            { y: 1.16, rx: 0.12, rz: 0.13 },
+        ], colors.jacket, 10);
+        addEllipsoid(`hand${suffix}`, [sx, 0.72, 0.01], [0.12, 0.135, 0.125], colors.skin, 10, 6);
+        if (suffix === "R" && goldWatch) {
+            addLoft(`forearm${suffix}`, [sx, 0, 0], [
+                { y: 0.78, rx: 0.135, rz: 0.145 },
+                { y: 0.85, rx: 0.135, rz: 0.145 },
+            ], colors.gold, 10);
+        }
+        const lx = side * 0.22;
+        addEllipsoid(`thigh${suffix}`, [lx, 0.93, 0], [0.175, 0.16, 0.185], colors.pants, 10, 6);
+        addLoft(`thigh${suffix}`, [lx, 0, 0], [
+            { y: 0.5, rx: 0.14, rz: 0.15 },
+            { y: 0.68, rx: 0.155, rz: 0.165 },
+            { y: 0.86, rx: 0.17, rz: 0.18 },
+            { y: 0.98, rx: 0.17, rz: 0.18 },
+        ], colors.pants, 10);
+        addEllipsoid(`shin${suffix}`, [lx, 0.51, 0], [0.145, 0.135, 0.155], colors.pants, 10, 6);
+        addLoft(`shin${suffix}`, [lx, 0, 0], [
+            { y: 0.15, rx: 0.115, rz: 0.125 },
+            { y: 0.3, rx: 0.125, rz: 0.14 },
+            { y: 0.46, rx: 0.14, rz: 0.15 },
+            { y: 0.54, rx: 0.145, rz: 0.155 },
+        ], colors.pants, 10);
+        addEllipsoid(`foot${suffix}`, [lx, 0.085, 0.07], [0.17, 0.095, 0.255], colors.shoes, 12, 6);
     }
 
     const mesh = new BABYLON.Mesh(`${name}SkinnedMesh`, scene);
@@ -209,7 +355,9 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
     vertexData.positions = positions;
     vertexData.indices = indices;
     vertexData.colors = colorsData;
-    vertexData.normals = normalsSource;
+    const computedNormals = [];
+    BABYLON.VertexData.ComputeNormals(positions, indices, computedNormals);
+    vertexData.normals = computedNormals;
     vertexData.matricesIndices = matricesIndices;
     vertexData.matricesWeights = matricesWeights;
     vertexData.applyToMesh(mesh, false);
