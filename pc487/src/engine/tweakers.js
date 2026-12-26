@@ -84,28 +84,28 @@ export function createTweakerShed(scene, terrain) {
     };
 
     // Corrugated walls: open front at local +z.
-    addPart("shedBackWall", { width: 6.2, height: 2.8, depth: 0.16 }, [0, 1.4, -2.05], corrugated);
-    addPart("shedSideLeft", { width: 0.16, height: 2.8, depth: 4.1 }, [-3.05, 1.4, 0], corrugated);
-    addPart("shedSideRight", { width: 0.16, height: 2.8, depth: 4.1 }, [3.05, 1.4, 0], corrugatedRust);
+    addPart("shedBackWall", { width: 6.2, height: 3.4, depth: 0.16 }, [0, 1.7, -2.05], corrugated);
+    addPart("shedSideLeft", { width: 0.16, height: 3.4, depth: 4.1 }, [-3.05, 1.7, 0], corrugated);
+    addPart("shedSideRight", { width: 0.16, height: 3.4, depth: 4.1 }, [3.05, 1.7, 0], corrugatedRust);
     for (let i = -2; i <= 2; i += 1) {
-        addPart("shedBackRib", { width: 0.09, height: 2.72, depth: 0.06 }, [i * 1.12, 1.4, -2.15], corrugatedRust);
+        addPart("shedBackRib", { width: 0.09, height: 3.32, depth: 0.06 }, [i * 1.12, 1.7, -2.15], corrugatedRust);
     }
     for (const side of [-1, 1]) {
         for (let i = 0; i < 4; i += 1) {
-            addPart("shedSideRib", { width: 0.06, height: 2.72, depth: 0.09 }, [side * 3.15, 1.4, -1.62 + i * 1.05], corrugatedRust);
+            addPart("shedSideRib", { width: 0.06, height: 3.32, depth: 0.09 }, [side * 3.15, 1.7, -1.62 + i * 1.05], corrugatedRust);
         }
-        addPart("shedFrontPost", { width: 0.2, height: 2.75, depth: 0.2 }, [side * 2.98, 1.38, 2.02], wood);
+        addPart("shedFrontPost", { width: 0.2, height: 3.35, depth: 0.2 }, [side * 2.98, 1.68, 2.02], wood);
     }
-    addPart("shedFrontBeam", { width: 6.3, height: 0.2, depth: 0.22 }, [0, 2.72, 2.02], darkWood);
-    addPart("shedRoof", { width: 6.9, height: 0.15, depth: 5.2 }, [0, 2.98, -0.05], corrugatedRust, [BABYLON.Tools.ToRadians(4), 0, 0]);
+    addPart("shedFrontBeam", { width: 6.3, height: 0.2, depth: 0.22 }, [0, 3.32, 2.02], darkWood);
+    addPart("shedRoof", { width: 6.9, height: 0.15, depth: 5.2 }, [0, 3.58, -0.05], corrugatedRust, [BABYLON.Tools.ToRadians(4), 0, 0]);
     for (let i = -2; i <= 2; i += 1) {
-        addPart("shedRoofRib", { width: 0.1, height: 0.09, depth: 5.15 }, [i * 1.3, 3.08, -0.05], corrugated, [BABYLON.Tools.ToRadians(4), 0, 0]);
+        addPart("shedRoofRib", { width: 0.1, height: 0.09, depth: 5.15 }, [i * 1.3, 3.68, -0.05], corrugated, [BABYLON.Tools.ToRadians(4), 0, 0]);
     }
-    addPart("shedRoofEdge", { width: 6.95, height: 0.22, depth: 0.14 }, [0, 2.82, 2.55], darkWood);
+    addPart("shedRoofEdge", { width: 6.95, height: 0.22, depth: 0.14 }, [0, 3.42, 2.55], darkWood);
 
     // Old blue tarp hanging off one side.
-    addPart("shedTarp", { width: 0.07, height: 2.1, depth: 1.45 }, [3.14, 1.45, 1.35], tarp, [0, 0, BABYLON.Tools.ToRadians(5)]);
-    addPart("shedTarpTop", { width: 1.9, height: 0.07, depth: 1.5 }, [2.25, 2.7, 1.35], tarp, [0, 0, BABYLON.Tools.ToRadians(-8)]);
+    addPart("shedTarp", { width: 0.07, height: 2.5, depth: 1.45 }, [3.14, 1.65, 1.35], tarp, [0, 0, BABYLON.Tools.ToRadians(5)]);
+    addPart("shedTarpTop", { width: 1.9, height: 0.07, depth: 1.5 }, [2.25, 3.3, 1.35], tarp, [0, 0, BABYLON.Tools.ToRadians(-8)]);
 
     // Counter / folding table at the back where the goods get inspected.
     addPart("shedTableTop", { width: 2.9, height: 0.12, depth: 1.05 }, [0.55, 0.94, -1.25], wood);
@@ -120,13 +120,13 @@ export function createTweakerShed(scene, terrain) {
     addPart("shedCrateC", { width: 0.66, height: 0.5, depth: 0.62 }, [-2.2, 0.78, -0.6], darkWood, [0, 0.32, 0]);
 
     // Hanging bulb and cord.
-    addPart("shedBulbCord", { width: 0.025, height: 0.72, depth: 0.025 }, [0, 2.58, 0.05], black);
+    addPart("shedBulbCord", { width: 0.025, height: 1.1, depth: 0.025 }, [0, 2.95, 0.05], black);
     const bulbMesh = BABYLON.MeshBuilder.CreateSphere("shedBulb", { diameter: 0.24, segments: 8 }, scene);
     bulbMesh.parent = root;
-    bulbMesh.position.set(0, 2.18, 0.05);
+    bulbMesh.position.set(0, 2.4, 0.05);
     bulbMesh.material = bulb;
     bulbMesh.isPickable = false;
-    const shedLight = new BABYLON.PointLight("shedLight", new BABYLON.Vector3(0, 2.05, 0.1), scene);
+    const shedLight = new BABYLON.PointLight("shedLight", new BABYLON.Vector3(0, 2.3, 0.1), scene);
     shedLight.parent = root;
     shedLight.diffuse = new BABYLON.Color3(1, 0.76, 0.42);
     shedLight.specular = new BABYLON.Color3(0.25, 0.17, 0.08);
@@ -140,9 +140,9 @@ export function createTweakerShed(scene, terrain) {
     signMaterial.specularColor = new BABYLON.Color3(0.02, 0.02, 0.02);
     signMaterial.emissiveColor = new BABYLON.Color3(0.12, 0.1, 0.06);
     signMaterial.backFaceCulling = false;
-    const sign = BABYLON.MeshBuilder.CreatePlane("shedSign", { width: 4.4, height: 0.68 }, scene);
+    const sign = BABYLON.MeshBuilder.CreatePlane("shedSign", { width: 4.4, height: 0.64 }, scene);
     sign.parent = root;
-    sign.position.set(0, 2.36, 2.34);
+    sign.position.set(0, 3.0, 2.34);
     sign.material = signMaterial;
     sign.isPickable = false;
 
@@ -167,9 +167,9 @@ export function createTweakerShed(scene, terrain) {
         blockers.push(mesh);
     };
     // Shed was rotated -90deg, so local depth runs along world X and local width along world Z.
-    addCollider("tweakerShedBackCollider", [TWEAKER_SHED.x + 2.1, 0, TWEAKER_SHED.z], { width: 0.3, depth: 6.2, height: 2.8 });
-    addCollider("tweakerShedSideColliderA", [TWEAKER_SHED.x, 0, TWEAKER_SHED.z - 3.1], { width: 4.3, depth: 0.3, height: 2.8 });
-    addCollider("tweakerShedSideColliderB", [TWEAKER_SHED.x, 0, TWEAKER_SHED.z + 3.1], { width: 4.3, depth: 0.3, height: 2.8 });
+    addCollider("tweakerShedBackCollider", [TWEAKER_SHED.x + 2.1, 0, TWEAKER_SHED.z], { width: 0.3, depth: 6.2, height: 3.4 });
+    addCollider("tweakerShedSideColliderA", [TWEAKER_SHED.x, 0, TWEAKER_SHED.z - 3.1], { width: 4.3, depth: 0.3, height: 3.4 });
+    addCollider("tweakerShedSideColliderB", [TWEAKER_SHED.x, 0, TWEAKER_SHED.z + 3.1], { width: 4.3, depth: 0.3, height: 3.4 });
     addCollider("tweakerShedTableCollider", [TWEAKER_SHED.x + 1.55, 0, TWEAKER_SHED.z - 0.55], { width: 1.1, depth: 2.9, height: 1.1 });
 
     return { root, blockers, sign, height };

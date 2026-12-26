@@ -1,6 +1,7 @@
 import { getGamepadMoveInput } from "./gamepad.js";
 import { createAk47Mesh, MAFIA_GUARDS } from "./mafia.js";
 import { mergeLocalChildrenByMaterial } from "./merge.js";
+import { createRiggedHumanoid } from "./rigged.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 import { TWEAKER_GUYS } from "./tweakers.js";
 
@@ -387,84 +388,28 @@ function createMafiaHumanoid(scene, parent, spec) {
 
 function createTweakerHumanoid(scene, parent, spec) {
     const guy = spec.tweakerSpec ?? {};
-    const name = spec.name;
-    const skin = makeMaterial(scene, `${name}Skin`, 0.74, 0.58, 0.45);
-    const jacket = makeMaterial(scene, `${name}Jacket`, guy.jacket?.[0] ?? 0.2, guy.jacket?.[1] ?? 0.22, guy.jacket?.[2] ?? 0.28);
-    const jacketDark = makeMaterial(scene, `${name}JacketDark`, (guy.jacket?.[0] ?? 0.2) * 0.62, (guy.jacket?.[1] ?? 0.22) * 0.62, (guy.jacket?.[2] ?? 0.28) * 0.62);
-    const pants = makeMaterial(scene, `${name}Pants`, guy.pants?.[0] ?? 0.14, guy.pants?.[1] ?? 0.13, guy.pants?.[2] ?? 0.12);
-    const shirt = makeMaterial(scene, `${name}Shirt`, 0.82, 0.8, 0.73);
-    const tie = makeMaterial(scene, `${name}Tie`, guy.tie?.[0] ?? 0.4, guy.tie?.[1] ?? 0.1, guy.tie?.[2] ?? 0.1);
-    const hair = makeMaterial(scene, `${name}Hair`, guy.hair?.[0] ?? 0.08, guy.hair?.[1] ?? 0.05, guy.hair?.[2] ?? 0.03);
-    const shoe = makeMaterial(scene, `${name}Shoe`, 0.035, 0.03, 0.03);
-    const black = makeMaterial(scene, `${name}Black`, 0.025, 0.025, 0.03);
-    const eyeWhite = makeMaterial(scene, `${name}EyeWhite`, 0.86, 0.84, 0.78);
-    const eyeBag = makeMaterial(scene, `${name}EyeBag`, 0.32, 0.22, 0.2);
-    const gold = makeMaterial(scene, `${name}Gold`, 0.72, 0.56, 0.2);
-
-    const root = new BABYLON.TransformNode(`${name}Humanoid`, scene);
-    root.parent = parent;
-    root.position.y = -NPC_HALF_HEIGHT;
-
-    const torso = new BABYLON.TransformNode(`${name}TorsoRoot`, scene);
-    torso.parent = root;
-    torso.position.set(0, 0.95, 0);
-
-    addBodyBox(scene, torso, `${name}JacketTorso`, { width: 0.82, height: 0.82, depth: 0.42 }, [0, 0.15, 0], jacket);
-    addBodyBox(scene, torso, `${name}JacketSkirt`, { width: 0.86, height: 0.34, depth: 0.45 }, [0, -0.29, 0.01], jacketDark);
-    addBodyBox(scene, torso, `${name}ShirtFront`, { width: 0.34, height: 0.46, depth: 0.045 }, [0, 0.25, 0.222], shirt);
-    addBodyBox(scene, torso, `${name}CollarL`, { width: 0.14, height: 0.13, depth: 0.06 }, [-0.12, 0.42, 0.21], shirt);
-    addBodyBox(scene, torso, `${name}CollarR`, { width: 0.14, height: 0.13, depth: 0.06 }, [0.12, 0.42, 0.21], shirt);
-    const tieMesh = addBodyBox(scene, torso, `${name}Tie`, { width: 0.085, height: 0.44, depth: 0.045 }, [0, 0.17, 0.248], tie);
-    tieMesh.rotation.z = guy.tieTilt ?? 0.15;
-    addBodyBox(scene, torso, `${name}TieKnot`, { width: 0.13, height: 0.1, depth: 0.06 }, [0, 0.4, 0.242], tie);
-    const lapelL = addBodyBox(scene, torso, `${name}LapelL`, { width: 0.12, height: 0.44, depth: 0.04 }, [-0.17, 0.24, 0.235], jacketDark);
-    lapelL.rotation.z = -0.2;
-    const lapelR = addBodyBox(scene, torso, `${name}LapelR`, { width: 0.12, height: 0.44, depth: 0.04 }, [0.17, 0.24, 0.235], jacketDark);
-    lapelR.rotation.z = 0.2;
-    addBodyBox(scene, torso, `${name}PocketSquare`, { width: 0.12, height: 0.055, depth: 0.03 }, [0.24, 0.33, 0.224], tie);
-    addBodyBox(scene, torso, `${name}GoldChain`, { width: 0.3, height: 0.035, depth: 0.045 }, [0, 0.4, 0.245], gold);
-
-    const leftArm = createArm(scene, torso, `${name}LeftArm`, [-0.62, 0.21, 0], jacket, skin);
-    const rightArm = createArm(scene, torso, `${name}RightArm`, [0.62, 0.21, 0], jacket, skin);
-    addBodyBox(scene, rightArm, `${name}GoldWatch`, { width: 0.29, height: 0.08, depth: 0.31 }, [0, -0.52, 0], gold);
-    const leftLeg = createLeg(scene, root, `${name}LeftLeg`, [-0.22, 0.38, 0], pants, shoe);
-    const rightLeg = createLeg(scene, root, `${name}RightLeg`, [0.22, 0.38, 0], pants, shoe);
-
-    const headRoot = new BABYLON.TransformNode(`${name}HeadRoot`, scene);
-    headRoot.parent = torso;
-    headRoot.position.set(0, 0.61, 0);
-    addBodyBox(scene, headRoot, `${name}Neck`, { width: 0.26, height: 0.18, depth: 0.24 }, [0, 0.02, 0], skin);
-    addBodyBox(scene, headRoot, `${name}Head`, { width: 0.55, height: 0.57, depth: 0.5 }, [0, 0.39, 0], skin);
-    addBodyBox(scene, headRoot, `${name}Jaw`, { width: 0.44, height: 0.22, depth: 0.46 }, [0, 0.26, 0.03], skin);
-    addBodyBox(scene, headRoot, `${name}Hair`, { width: 0.59, height: 0.17, depth: 0.54 }, [0, 0.7, -0.02], hair);
-    addBodyBox(scene, headRoot, `${name}HairMessyA`, { width: 0.18, height: 0.1, depth: 0.1 }, [-0.18, 0.79, 0.08], hair);
-    addBodyBox(scene, headRoot, `${name}HairMessyB`, { width: 0.11, height: 0.15, depth: 0.09 }, [0.12, 0.77, -0.08], hair);
-    addBodyBox(scene, headRoot, `${name}SideburnL`, { width: 0.06, height: 0.16, depth: 0.12 }, [-0.285, 0.57, 0.02], hair);
-    addBodyBox(scene, headRoot, `${name}SideburnR`, { width: 0.06, height: 0.16, depth: 0.12 }, [0.285, 0.57, 0.02], hair);
-    addBodyBox(scene, headRoot, `${name}EyeWhiteL`, { width: 0.11, height: 0.075, depth: 0.035 }, [-0.13, 0.42, 0.255], eyeWhite);
-    addBodyBox(scene, headRoot, `${name}EyeWhiteR`, { width: 0.11, height: 0.075, depth: 0.035 }, [0.13, 0.42, 0.255], eyeWhite);
-    addBodyBox(scene, headRoot, `${name}PupilL`, { width: 0.045, height: 0.055, depth: 0.025 }, [-0.13, 0.415, 0.277], black);
-    addBodyBox(scene, headRoot, `${name}PupilR`, { width: 0.045, height: 0.055, depth: 0.025 }, [0.13, 0.415, 0.277], black);
-    addBodyBox(scene, headRoot, `${name}EyeBagL`, { width: 0.15, height: 0.07, depth: 0.03 }, [-0.13, 0.345, 0.256], eyeBag);
-    addBodyBox(scene, headRoot, `${name}EyeBagR`, { width: 0.15, height: 0.07, depth: 0.03 }, [0.13, 0.345, 0.256], eyeBag);
-    const browL = addBodyBox(scene, headRoot, `${name}BrowL`, { width: 0.13, height: 0.035, depth: 0.03 }, [-0.13, 0.485, 0.258], hair);
-    browL.rotation.z = -0.12;
-    const browR = addBodyBox(scene, headRoot, `${name}BrowR`, { width: 0.13, height: 0.035, depth: 0.03 }, [0.13, 0.485, 0.258], hair);
-    browR.rotation.z = 0.12;
-    addBodyBox(scene, headRoot, `${name}Nose`, { width: 0.085, height: 0.15, depth: 0.1 }, [0, 0.35, 0.27], skin);
-    addBodyBox(scene, headRoot, `${name}Mouth`, { width: 0.2, height: 0.04, depth: 0.035 }, [0, 0.22, 0.257], black);
-
-    return {
-        root,
-        torso,
-        headRoot,
-        leftArm,
-        rightArm,
-        leftLeg,
-        rightLeg,
-        holdRifle: false,
-        isTweaker: true,
-    };
+    const jacket = guy.jacket ?? [0.2, 0.22, 0.28];
+    const pants = guy.pants ?? [0.14, 0.13, 0.12];
+    const tie = guy.tie ?? [0.4, 0.1, 0.1];
+    const hair = guy.hair ?? [0.08, 0.05, 0.03];
+    return createRiggedHumanoid(scene, parent, {
+        name: spec.name,
+        tweaker: true,
+        tieTilt: guy.tieTilt ?? 0.15,
+        colors: {
+            skin: [0.74, 0.58, 0.45],
+            jacket,
+            jacketDark: [jacket[0] * 0.62, jacket[1] * 0.62, jacket[2] * 0.62],
+            pants,
+            shirt: [0.82, 0.8, 0.73],
+            tie,
+            hair,
+            shoes: [0.035, 0.03, 0.03],
+            eyeWhite: [0.86, 0.84, 0.78],
+            eyeBag: [0.32, 0.22, 0.2],
+            gold: [0.72, 0.56, 0.2],
+        },
+    });
 }
 
 function createDrone(scene, parent, spec) {
@@ -1387,11 +1332,16 @@ function canRagdoll(npc) {
         !npc.mountable
         && npc.behavior !== "drone"
         && npc.model?.root
-        && npc.model?.leftArm
-        && npc.model?.rightArm
-        && npc.model?.leftLeg
-        && npc.model?.rightLeg
-        && npc.model?.torso
+        && (
+            npc.model?.controller
+            || (
+                npc.model?.leftArm
+                && npc.model?.rightArm
+                && npc.model?.leftLeg
+                && npc.model?.rightLeg
+                && npc.model?.torso
+            )
+        )
     );
 }
 
@@ -1479,20 +1429,24 @@ function updateRagdollNpc(npc, collisionWorld, deltaSeconds) {
     model.root.rotation.y = 0;
     model.root.position.y = -NPC_HALF_HEIGHT + Math.sin(Math.min(1, r.time / 0.4) * Math.PI) * 0.2;
 
-    model.torso.rotation.x = -0.08 * fall + flail * 0.1;
-    model.torso.rotation.z = flail2 * 0.09;
-    model.leftArm.rotation.x = -0.35 * fall + flail * 0.85;
-    model.leftArm.rotation.z = -0.78 * fall - flail2 * 0.42;
-    model.rightArm.rotation.x = -0.25 * fall - flail * 0.8;
-    model.rightArm.rotation.z = 0.86 * fall + flail2 * 0.46;
-    model.leftLeg.rotation.x = 0.3 * fall + flail * 0.5;
-    model.leftLeg.rotation.z = 0.26 * fall;
-    model.rightLeg.rotation.x = -0.24 * fall - flail * 0.45;
-    model.rightLeg.rotation.z = -0.24 * fall;
-    if (model.headRoot) {
-        model.headRoot.rotation.x = 0;
-        model.headRoot.rotation.y = 0;
-        model.headRoot.rotation.z = 0;
+    if (model.controller) {
+        model.controller.applyRagdoll(fall, r.time, r.limbPhase, settle);
+    } else {
+        model.torso.rotation.x = -0.08 * fall + flail * 0.1;
+        model.torso.rotation.z = flail2 * 0.09;
+        model.leftArm.rotation.x = -0.35 * fall + flail * 0.85;
+        model.leftArm.rotation.z = -0.78 * fall - flail2 * 0.42;
+        model.rightArm.rotation.x = -0.25 * fall - flail * 0.8;
+        model.rightArm.rotation.z = 0.86 * fall + flail2 * 0.46;
+        model.leftLeg.rotation.x = 0.3 * fall + flail * 0.5;
+        model.leftLeg.rotation.z = 0.26 * fall;
+        model.rightLeg.rotation.x = -0.24 * fall - flail * 0.45;
+        model.rightLeg.rotation.z = -0.24 * fall;
+        if (model.headRoot) {
+            model.headRoot.rotation.x = 0;
+            model.headRoot.rotation.y = 0;
+            model.headRoot.rotation.z = 0;
+        }
     }
 
     r.settled = r.time > 3.5;
@@ -1508,8 +1462,6 @@ function updateTweakerNpc(npc, playerController, deltaSeconds) {
     const dt = Math.min(deltaSeconds, 0.05);
     const state = npc.tweakerState;
     state.time += dt;
-    const t = state.time;
-    const seed = state.seed;
     const model = npc.model;
     const player = playerController?.mesh;
 
@@ -1525,38 +1477,21 @@ function updateTweakerNpc(npc, playerController, deltaSeconds) {
 
     if (state.cheerTime > 0) {
         state.cheerTime = Math.max(0, state.cheerTime - dt);
-        model.root.position.y = -NPC_HALF_HEIGHT + Math.abs(Math.sin(t * 13)) * 0.2;
-        model.torso.rotation.x = -0.08 + Math.sin(t * 15) * 0.08;
-        model.torso.rotation.z = Math.sin(t * 14 + seed) * 0.12;
-        model.leftArm.rotation.x = -2.05 + Math.sin(t * 18) * 0.35;
-        model.leftArm.rotation.z = -0.45 + Math.sin(t * 12) * 0.2;
-        model.rightArm.rotation.x = -2.05 - Math.sin(t * 17) * 0.35;
-        model.rightArm.rotation.z = 0.45 - Math.sin(t * 12) * 0.2;
-        model.leftLeg.rotation.x = Math.sin(t * 13) * 0.25;
-        model.rightLeg.rotation.x = -Math.sin(t * 13) * 0.25;
-        if (model.headRoot) {
-            model.headRoot.rotation.x = -0.08;
-            model.headRoot.rotation.y = Math.sin(t * 19) * 0.18;
-            model.headRoot.rotation.z = Math.sin(t * 22) * 0.1;
-        }
+    }
+
+    if (model.controller) {
+        model.controller.updateTweaker(dt, {
+            time: state.time,
+            seed: state.seed,
+            cheerTime: state.cheerTime,
+        });
         return;
     }
 
-    const jitter = Math.sin(t * 17 + seed) * 0.02 + Math.sin(t * 29 + seed * 1.7) * 0.01;
-    model.root.position.y = -NPC_HALF_HEIGHT + Math.abs(Math.sin(t * 9 + seed)) * 0.03;
-    model.torso.rotation.x = 0.07 + jitter + Math.sin(t * 6 + seed) * 0.035;
-    model.torso.rotation.z = Math.sin(t * 23 + seed) * 0.03;
-    model.leftArm.rotation.x = -0.48 + Math.sin(t * 9 + seed) * 0.28;
-    model.leftArm.rotation.z = -0.28 + Math.sin(t * 17 + seed) * 0.14;
-    model.rightArm.rotation.x = -0.6 + Math.sin(t * 11 + seed * 1.3) * 0.33;
-    model.rightArm.rotation.z = 0.24 + Math.cos(t * 19 + seed) * 0.15;
-    model.leftLeg.rotation.x = Math.sin(t * 14 + seed) * 0.06;
-    model.rightLeg.rotation.x = Math.max(0, Math.sin(t * 6.5 + seed)) * 0.2 + Math.sin(t * 16 + seed) * 0.04;
-    if (model.headRoot) {
-        model.headRoot.rotation.x = 0.04 + Math.sin(t * 13 + seed) * 0.07;
-        model.headRoot.rotation.y = Math.sin(t * 4.2 + seed) * 0.3 + Math.sin(t * 21 + seed) * 0.04;
-        model.headRoot.rotation.z = Math.sin(t * 22 + seed) * 0.11 + Math.sin(t * 35 + seed) * 0.04;
-    }
+    // Fallback for non-rigged models.
+    model.root.position.y = -NPC_HALF_HEIGHT + Math.abs(Math.sin(state.time * 9 + state.seed)) * 0.03;
+    model.torso.rotation.x = 0.07 + Math.sin(state.time * 6 + state.seed) * 0.035;
+    model.headRoot.rotation.z = Math.sin(state.time * 22 + state.seed) * 0.11;
 }
 
 function applyNpcFlinch(npc, deltaSeconds) {
@@ -1565,6 +1500,12 @@ function applyNpcFlinch(npc, deltaSeconds) {
     }
     npc.flinchTime = Math.max(0, npc.flinchTime - deltaSeconds);
     const amount = Math.sin((npc.flinchTime / 0.28) * Math.PI);
+    if (npc.model?.controller) {
+        if (!npc.model.isTweaker) return;
+        npc.model.controller.applyFlinch(amount);
+        npc.model.controller.flushPose(0);
+        return;
+    }
     const torso = npc.model?.torso;
     if (torso) {
         torso.rotation.x -= amount * 0.18;
@@ -1596,6 +1537,9 @@ function resetTweakerNpc(npc) {
     }
     if (model?.headRoot) {
         model.headRoot.rotation.set(0, 0, 0);
+    }
+    if (model?.controller) {
+        model.controller.reset();
     }
     if (npc.tweakerState) {
         npc.tweakerState.cheerTime = 0;
