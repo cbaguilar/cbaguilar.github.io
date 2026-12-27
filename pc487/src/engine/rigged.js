@@ -58,7 +58,9 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
     const goldChain = options.goldChain !== false;
     const goldWatch = options.goldWatch !== false;
     const mafia = Boolean(options.mafia);
+    const military = Boolean(options.military);
     const zombie = Boolean(options.zombie);
+    const idleStyle = options.idleStyle ?? (mafia ? "mafia" : military ? "military" : "default");
 
     const root = new BABYLON.TransformNode(`${name}RigRoot`, scene);
     root.parent = parent;
@@ -267,6 +269,21 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
     if (mafia) {
         addEllipsoid("chest", [0, 1.44, 0.228], [0.06, 0.085, 0.032], colors.gold, 8, 5);
     }
+    if (military) {
+        const vestColor = colors.vest ?? [0.11, 0.13, 0.09];
+        const pouchColor = [0.085, 0.1, 0.07];
+        addLoft("chest", [0, 0, 0], [
+            { y: 1.3, rx: 0.332, rz: 0.224 },
+            { y: 1.44, rx: 0.352, rz: 0.236 },
+            { y: 1.58, rx: 0.322, rz: 0.214 },
+        ], vestColor, 14);
+        addBox("chest", [-0.14, 1.38, 0.224], [0.11, 0.13, 0.045], pouchColor);
+        addBox("chest", [0, 1.38, 0.228], [0.11, 0.13, 0.045], pouchColor);
+        addBox("chest", [0.14, 1.38, 0.224], [0.11, 0.13, 0.045], pouchColor);
+        addBox("chest", [0, 1.53, 0.218], [0.3, 0.07, 0.035], [0.14, 0.16, 0.11]);
+        addBox("chest", [-0.18, 1.54, 0.202], [0.07, 0.1, 0.04], pouchColor);
+        addBox("chest", [0.18, 1.54, 0.202], [0.07, 0.1, 0.04], pouchColor);
+    }
 
     // Face details sit on the front of the continuous head.
     addBox("head", [-0.105, 1.995, 0.238], [0.095, 0.068, 0.032], colors.eyeWhite);
@@ -319,6 +336,24 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
         ], [0.56, 0.06, 0.05], 12);
         addBox("head", [0.14, 2.12, -0.265], [0.13, 0.27, 0.055], [0.56, 0.06, 0.05]);
     }
+    if (military) {
+        const helmetColor = colors.helmet ?? [0.2, 0.24, 0.15];
+        const helmetRim = [helmetColor[0] * 0.7, helmetColor[1] * 0.7, helmetColor[2] * 0.7];
+        addLoft("head", [0, 0, 0], [
+            { y: 2.045, rx: 0.264, rz: 0.254 },
+            { y: 2.07, rx: 0.274, rz: 0.264 },
+            { y: 2.11, rx: 0.268, rz: 0.258 },
+            { y: 2.22, rx: 0.258, rz: 0.25 },
+            { y: 2.33, rx: 0.215, rz: 0.208 },
+            { y: 2.39, rx: 0.12, rz: 0.115 },
+        ], helmetColor, 16);
+        addLoft("head", [0, 0, 0], [
+            { y: 2.045, rx: 0.272, rz: 0.262 },
+            { y: 2.065, rx: 0.276, rz: 0.266 },
+        ], helmetRim, 16);
+        addBox("head", [-0.205, 1.91, 0.02], [0.032, 0.18, 0.06], helmetRim);
+        addBox("head", [0.205, 1.91, 0.02], [0.032, 0.18, 0.06], helmetRim);
+    }
     if (goldWatch) {
         addLoft("forearmR", [0.535, 0, 0], [
             { y: 0.79, rx: 0.108, rz: 0.12 },
@@ -361,7 +396,7 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
         restPositions[def.name] = new BABYLON.Vector3(def.position[0], def.position[1], def.position[2]);
     }
 
-    const animator = createRiggedAnimator({ scene, skeleton, bones, restPositions, options });
+    const animator = createRiggedAnimator({ scene, skeleton, bones, restPositions, options, idleStyle });
 
     return {
         root,
@@ -374,7 +409,7 @@ export function createRiggedHumanoid(scene, parent, options = {}) {
     };
 }
 
-function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }) {
+function createRiggedAnimator({ scene, skeleton, bones, restPositions, options, idleStyle = "default" }) {
     const eulerPose = {};
     for (const def of BONE_DEFS) {
         eulerPose[def.name] = { x: 0, y: 0, z: 0 };
@@ -424,6 +459,9 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
         get phase() {
             return phase;
         },
+        get idlePhase() {
+            return idleTime;
+        },
         updateTweaker(dt, { time, seed, cheerTime, reduce = 0 }) {
             resetPose();
             const cheat = cheerTime > 0 ? 1 : 0;
@@ -460,21 +498,24 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
         kickRecoil() {
             recoil = 1;
         },
-        updateLocomotion(dt, moveAmount, holdRifle = false, grounded = true) {
+        updateLocomotion(dt, moveAmount, holdRifle = false, grounded = true, focused = false) {
             resetPose();
             moveBlend += (Math.min(1, moveAmount) - moveBlend) * (1 - Math.exp(-10 * dt));
             walkPhase += dt * (2.2 + moveBlend * 9.2);
             idleTime += dt;
             const idleWeight = Math.max(0, 1 - moveBlend * 1.3) * (grounded ? 1 : 0);
+            const calm = focused ? 0.22 : 1;
             const breathe = Math.sin(idleTime * 1.55);
             const sway = Math.sin(idleTime * 0.7);
             const micro = Math.sin(idleTime * 0.42 + 1.3);
+            let hipsDrop = 0;
+
             if (idleWeight > 0.001) {
-                add("spine", 0.014 * breathe * idleWeight, sway * 0.022 * idleWeight, sway * 0.02 * idleWeight);
-                add("chest", -0.016 * idleWeight + 0.02 * breathe * idleWeight, micro * 0.025 * idleWeight, 0);
-                add("neck", 0, micro * 0.08 * idleWeight, 0);
-                add("head", breathe * 0.014 * idleWeight, micro * 0.13 * idleWeight, Math.sin(idleTime * 0.55) * 0.025 * idleWeight);
                 if (!holdRifle) {
+                    add("spine", 0.014 * breathe * idleWeight, sway * 0.022 * idleWeight, sway * 0.02 * idleWeight);
+                    add("chest", -0.016 * idleWeight + 0.02 * breathe * idleWeight, micro * 0.025 * idleWeight, 0);
+                    add("neck", 0, micro * 0.08 * idleWeight, 0);
+                    add("head", breathe * 0.014 * idleWeight, micro * 0.13 * idleWeight, Math.sin(idleTime * 0.55) * 0.025 * idleWeight);
                     add("upperArmL", 0.035 * idleWeight + breathe * 0.012 * idleWeight, 0, -0.05 * idleWeight);
                     add("upperArmR", 0.035 * idleWeight + breathe * 0.012 * idleWeight, 0, 0.05 * idleWeight);
                     add("forearmL", -0.06 * idleWeight, 0, 0);
@@ -483,6 +524,42 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
                     add("thighR", 0, 0, 0.02 * idleWeight);
                     add("shinL", 0.025 * idleWeight, 0, 0);
                     add("shinR", 0.025 * idleWeight, 0, 0);
+                } else if (idleStyle === "mafia") {
+                    const weight = Math.sin(idleTime * 0.55);
+                    const scan = Math.sin(idleTime * 0.4) * 0.3 + Math.sin(idleTime * 0.17 + 1.1) * 0.12;
+                    const gripPulse = Math.pow(Math.max(0, Math.sin(idleTime * 0.37 + 2.2)), 10);
+                    const shrug = Math.sin(idleTime * 0.52 + 0.4);
+                    add("hips", 0, 0, weight * 0.045 * idleWeight * calm);
+                    add("spine", 0.012 * breathe * idleWeight, sway * 0.03 * idleWeight * calm, -weight * 0.05 * idleWeight * calm);
+                    add("chest", -0.015 * idleWeight + 0.022 * breathe * idleWeight, micro * 0.04 * idleWeight + gripPulse * 0.05 * idleWeight * calm, weight * 0.028 * idleWeight * calm);
+                    add("neck", 0, scan * 0.18 * idleWeight * calm, 0);
+                    add("head", 0.015 * breathe * idleWeight + gripPulse * 0.14 * idleWeight * calm, scan * 0.26 * idleWeight * calm, Math.sin(idleTime * 0.5) * 0.045 * idleWeight * calm);
+                    add("upperArmL", (0.06 + 0.025 * Math.sin(idleTime * 0.8 + 0.4)) * idleWeight * calm + gripPulse * 0.07 * idleWeight * calm, 0, (-0.025 + shrug * 0.03) * idleWeight * calm);
+                    add("upperArmR", (0.045 + 0.02 * Math.sin(idleTime * 0.8)) * idleWeight * calm, 0, (0.02 - shrug * 0.025) * idleWeight * calm);
+                    add("forearmL", (-0.02 + shrug * 0.035 + gripPulse * 0.09) * idleWeight * calm, 0, gripPulse * 0.08 * idleWeight * calm);
+                    add("forearmR", -0.03 * gripPulse * idleWeight * calm, 0, 0);
+                    add("thighL", 0, 0, -0.015 * weight * idleWeight * calm);
+                    add("thighR", 0, 0, 0.015 * weight * idleWeight * calm);
+                    add("shinL", (Math.max(0, weight) * 0.075 + 0.02) * idleWeight * calm, 0, 0);
+                    add("shinR", (Math.max(0, -weight) * 0.075 + 0.02) * idleWeight * calm, 0, 0);
+                    hipsDrop = -Math.abs(weight) * 0.012 * idleWeight * calm;
+                } else if (idleStyle === "military") {
+                    const weight = Math.sin(idleTime * 0.38);
+                    const scan = Math.sin(idleTime * 0.33) * 0.24 + Math.sin(idleTime * 0.13 + 2) * 0.06;
+                    const shift = Math.sin(idleTime * 0.9);
+                    add("hips", 0, 0, weight * 0.025 * idleWeight * calm);
+                    add("spine", 0.008 * breathe * idleWeight, sway * 0.015 * idleWeight * calm, -weight * 0.025 * idleWeight * calm);
+                    add("chest", -0.012 * idleWeight + 0.018 * breathe * idleWeight, micro * 0.02 * idleWeight, weight * 0.015 * idleWeight * calm);
+                    add("neck", 0, scan * 0.16 * idleWeight * calm, 0);
+                    add("head", 0.012 * breathe * idleWeight, scan * 0.24 * idleWeight * calm, 0);
+                    add("upperArmL", 0.015 * shift * idleWeight * calm, 0, 0);
+                    add("upperArmR", 0.015 * shift * idleWeight * calm, 0, 0);
+                    add("shinL", 0.02 * idleWeight, 0, 0);
+                    add("shinR", 0.02 * idleWeight, 0, 0);
+                } else {
+                    add("spine", 0.012 * breathe * idleWeight, 0, 0);
+                    add("chest", -0.015 * idleWeight + 0.018 * breathe * idleWeight, 0, 0);
+                    add("head", breathe * 0.012 * idleWeight, 0, 0);
                 }
             }
             if (!grounded) {
@@ -511,12 +588,12 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
             if (holdRifle) {
                 recoil *= Math.exp(-13 * dt);
                 if (recoil < 0.001) recoil = 0;
-                const sway = Math.sin(walkPhase) * moveBlend * 0.04;
+                const rifleSway = Math.sin(walkPhase) * moveBlend * 0.04;
                 add("upperArmR", -0.92 - recoil * 0.16, 0, -0.3);
                 add("forearmR", -0.86 - recoil * 0.12, 0, 0);
                 add("handR", -0.2, 0, 0);
-                add("upperArmL", -0.86 + sway, 0, 0.46);
-                add("forearmL", -1.08 + sway, 0, -0.28);
+                add("upperArmL", -0.86 + rifleSway, 0, 0.46);
+                add("forearmL", -1.08 + rifleSway, 0, -0.28);
                 add("handL", -0.12, 0, -0.2);
                 add("chest", -0.04 - recoil * 0.06, 0, 0);
                 add("spine", 0.02, 0, 0);
@@ -527,7 +604,7 @@ function createRiggedAnimator({ scene, skeleton, bones, restPositions, options }
                 add("spine", -amount * 0.8, 0, 0);
                 add("head", -amount * 0.5, 0, 0);
             }
-            applyPose(grounded ? (breathe * 0.006 + sway * 0.004) * idleWeight : 0);
+            applyPose(grounded ? (breathe * 0.006 + sway * 0.004) * idleWeight + hipsDrop : 0);
         },
         applyWindup() {
             resetPose();

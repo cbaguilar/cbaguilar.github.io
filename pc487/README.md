@@ -66,4 +66,4 @@ A junky metal shed west of the wash is run by three twitchy guys in cheap suits.
 
 A patrol drone circles low over the wash/river corridor at roughly roof height. It can be shot down with any firearm (it respawns after a few seconds).
 
-The airbase and parked jet are in the northeast part of the map, beyond the truck. The jet is an arcade flight prototype: it can take off, climb, bank-turn, dive, and land, and exiting returns the player to the runway.
+The airbase and parked jet are in the northeast part of the map, beyond the truck. The jet is an arcade flight prototype: it can take off, climb, bank-turn, dive, and land, and exiting returns the player to the runway. Five helmeted Air Force soldiers in olive fatigues and plate vests patrol the runway, gate, apron, hangar and fuel depot with service rifles. Entering the base fence line triggers a trespass warning, then bursts of rifle fire; shooting a soldier alerts the whole base. Leaving the base for a few seconds makes them stand down and resume patrol, and dying resets them to their beats.
