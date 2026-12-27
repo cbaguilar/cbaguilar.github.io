@@ -372,6 +372,7 @@ function createScene(engine, canvas, havok = null) {
         audioSystem: sceneState.audioSystem,
         onPromptChange: updateInteractionPrompt,
         terrain: sceneState.terrain,
+        collisionWorld: sceneState.collisionWorld,
     });
     sceneState.vehicleImpactSystem = createVehicleImpactSystem({
         scene,

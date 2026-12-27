@@ -1,6 +1,7 @@
 import { getGamepadMoveInput } from "./gamepad.js";
 import { createAk47Mesh, MAFIA_GUARDS } from "./mafia.js";
 import { createMilitaryRifleMesh, isMilitaryBaseInterior, MILITARY_BASE_BOUNDS, MILITARY_SOLDIERS } from "./military.js";
+import { raycastWorld, spawnBulletImpact } from "./ballistics.js";
 import { mergeLocalChildrenByMaterial } from "./merge.js";
 import { createRiggedHumanoid, createRiggedRagdoll, disposeRiggedRagdoll } from "./rigged.js";
 import { getMobileMoveInput } from "./mobileInput.js";
@@ -20,6 +21,153 @@ const CHARGER_WINDUP_SECONDS = 0.72;
 const CHARGER_CHARGE_SECONDS = 0.58;
 const CHARGER_RECOVER_SECONDS = 0.9;
 const CHARGER_SPEED = 16;
+
+const hostileFactions = new Set();
+
+function getNpcFaction(npc) {
+    if (npc?.faction) {
+        return npc.faction;
+    }
+    if (npc?.behavior === "mafia") {
+        return "mafia";
+    }
+    if (npc?.behavior === "military") {
+        return "military";
+    }
+    if (npc?.behavior === "tweaker") {
+        return "tweakers";
+    }
+    if (npc?.behavior === "charger") {
+        return "zombies";
+    }
+    return "civilians";
+}
+
+function markFactionsHostile(factionA, factionB) {
+    if (!factionA || !factionB || factionA === factionB) {
+        return;
+    }
+    hostileFactions.add(`${factionA}|${factionB}`);
+    hostileFactions.add(`${factionB}|${factionA}`);
+}
+
+function areFactionsHostile(factionA, factionB) {
+    if (!factionA || !factionB || factionA === factionB) {
+        return false;
+    }
+    return hostileFactions.has(`${factionA}|${factionB}`);
+}
+
+function clearFactionHostilities() {
+    hostileFactions.clear();
+}
+
+function findHostileNpcTarget(npc, npcs, maxRange = 48) {
+    const faction = getNpcFaction(npc);
+    let best = null;
+    for (const other of npcs) {
+        if (!other || other === npc || other.defeated || other.behavior === "drone" || other.ridden) {
+            continue;
+        }
+        if (!areFactionsHostile(faction, getNpcFaction(other))) {
+            continue;
+        }
+        const anchor = other.proxy.position;
+        const distance = Math.hypot(anchor.x - npc.proxy.position.x, anchor.z - npc.proxy.position.z);
+        if (distance > maxRange) {
+            continue;
+        }
+        if (!best || distance < best.distance) {
+            best = {
+                kind: "npc",
+                npc: other,
+                anchor,
+                position: anchor.add(new BABYLON.Vector3(0, other.targetYOffset ?? 0.85, 0)),
+                distance,
+            };
+        }
+    }
+    return best;
+}
+
+function selectNpcCombatTarget(npc, playerController, npcs) {
+    let best = findHostileNpcTarget(npc, npcs, 48);
+    const playerMesh = playerController?.mesh;
+    if (npc.playerHostile && playerMesh && playerController.active && playerController.controlsEnabled) {
+        const anchor = playerMesh.position;
+        const distance = Math.hypot(anchor.x - npc.proxy.position.x, anchor.z - npc.proxy.position.z);
+        if (!best || distance < best.distance) {
+            best = {
+                kind: "player",
+                npc: null,
+                anchor,
+                position: anchor.add(new BABYLON.Vector3(0, playerController.crouching ? 0.82 : 1.15, 0)),
+                distance,
+            };
+        }
+    }
+    return best;
+}
+
+function alertFactionsForWar(factionA, factionB, npcs) {
+    for (const npc of npcs) {
+        if (!npc || npc.defeated) {
+            continue;
+        }
+        const faction = getNpcFaction(npc);
+        if (faction !== factionA && faction !== factionB) {
+            continue;
+        }
+        if (npc.behavior === "mafia") {
+            if (!npc.alerted) {
+                npc.alerted = true;
+                npc.behaviorState.noticeTimer = 0.45;
+                npc.behaviorState.burstRemaining = 0;
+                npc.behaviorState.shotTimer = 0;
+                npc.behaviorState.burstCooldown = 0.35;
+            }
+        } else if (npc.behavior === "military") {
+            npc.militaryState.calmTimer = 0;
+            if (!npc.alerted) {
+                npc.alerted = true;
+                npc.behaviorState.noticeTimer = 0.45;
+                npc.behaviorState.burstRemaining = 0;
+                npc.behaviorState.shotTimer = 0;
+                npc.behaviorState.burstCooldown = 0.35;
+            }
+        }
+    }
+}
+
+function applyCrossfireDamage(victim, damage, direction, shooter, npcs, onPromptChange = null) {
+    if (!victim || victim.defeated) {
+        return;
+    }
+    victim.health = Math.max(0, victim.health - damage);
+    victim.flinchTime = 0.28;
+    updateHealthBar(victim);
+
+    const shooterFaction = getNpcFaction(shooter);
+    const victimFaction = getNpcFaction(victim);
+    const newlyHostile = shooterFaction !== victimFaction && !areFactionsHostile(shooterFaction, victimFaction);
+
+    if (victim.health <= 0) {
+        victim.defeated = true;
+        victim.healthBar.root.setEnabled(false);
+        initNpcRagdoll(victim, direction);
+    }
+
+    if (shooterFaction !== victimFaction) {
+        markFactionsHostile(shooterFaction, victimFaction);
+        alertFactionsForWar(shooterFaction, victimFaction, npcs);
+        if (newlyHostile && typeof onPromptChange === "function") {
+            const names = { mafia: "Mafia", military: "Air Force", tweakers: "Tweakers", civilians: "Civilians", zombies: "Mud zombies" };
+            const a = names[shooterFaction] ?? shooterFaction;
+            const b = names[victimFaction] ?? victimFaction;
+            onPromptChange(`${a} and ${b} are trading fire!`, { holdMs: 2400 });
+        }
+    }
+}
 
 export function createNpcSystem({ scene, collisionWorld, playerController, audioSystem = null, onPromptChange = null, terrain = null }) {
     const rideInput = createRideInputState();
@@ -286,6 +434,9 @@ function createNpc(scene, spec) {
         patrolIndex: spec.patrol ? 1 % spec.patrol.length : 0,
         patrolSpeed: spec.patrolSpeed ?? 1.5,
         patrolWait: spec.patrol ? 0.4 + Math.random() * 1.2 : 0,
+        faction: spec.faction ?? null,
+        playerHostile: false,
+        warCalmTimer: 0,
         homePosition: proxy.position.clone(),
         homeRotation: proxy.rotation.y,
         collisionRadius: spec.collisionRadius ?? NPC_COLLISION_RADIUS,
@@ -730,13 +881,13 @@ function updateNpc(npc, collisionWorld, rideInput, playerController, deltaSecond
     }
 
     if (npc.behavior === "mafia") {
-        updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange);
+        updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange, terrain);
         updateHealthBar(npc);
         return;
     }
 
     if (npc.behavior === "military") {
-        updateMilitaryNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange);
+        updateMilitaryNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange, terrain);
         updateHealthBar(npc);
         return;
     }
@@ -941,6 +1092,7 @@ function alertMafia(sourceNpc, npcs, radius = 18) {
         if (BABYLON.Vector3.Distance(sourceNpc.proxy.position, npc.proxy.position) > radius) {
             continue;
         }
+        npc.playerHostile = true;
         if (!npc.alerted) {
             npc.alerted = true;
             npc.behaviorState.noticeTimer = 0.65;
@@ -951,45 +1103,49 @@ function alertMafia(sourceNpc, npcs, radius = 18) {
     }
 }
 
-function updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange) {
+function updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange, terrain = null) {
     const dt = Math.min(deltaSeconds, 0.05);
     const bs = npc.behaviorState;
-    const playerMesh = playerController?.mesh;
+    const target = selectNpcCombatTarget(npc, playerController, allNpcs);
 
-    if (!playerMesh) {
-        return;
-    }
-
-    const toPlayer = playerMesh.position.clone().subtract(npc.proxy.position);
-    toPlayer.y = 0;
-    const distance = toPlayer.length();
-    const playerTargetable = Boolean(playerController.active && playerController.controlsEnabled);
-
-    if (!npc.alerted) {
+    if (!npc.alerted && !target) {
         npc.model.combatFocused = false;
         npc.walkTime += dt * 1.1;
         animateHumanoid(npc.model, npc.walkTime, 0, dt);
         return;
     }
 
-    if (!playerTargetable) {
-        npc.model.combatFocused = true;
+    if (!target) {
+        if (npc.alerted && !npc.playerHostile) {
+            npc.warCalmTimer = (npc.warCalmTimer ?? 0) + dt;
+            if (npc.warCalmTimer > 6) {
+                npc.alerted = false;
+                npc.warCalmTimer = 0;
+            }
+        } else {
+            npc.warCalmTimer = 0;
+        }
+        npc.model.combatFocused = false;
         animateHumanoid(npc.model, npc.walkTime, 0, dt);
         return;
     }
 
+    npc.warCalmTimer = 0;
     npc.model.combatFocused = true;
-    faceDirection(npc.proxy, toPlayer);
+    const toTarget = target.anchor.clone().subtract(npc.proxy.position);
+    toTarget.y = 0;
+    const distance = toTarget.length();
+    faceDirection(npc.proxy, toTarget);
 
     const moveDirection = new BABYLON.Vector3();
     if (distance > 11) {
-        moveDirection.copyFrom(toPlayer).normalize();
+        moveDirection.copyFrom(toTarget).normalize();
     } else if (distance < 4.5) {
-        moveDirection.copyFrom(toPlayer).normalize().scale(-1);
+        moveDirection.copyFrom(toTarget).normalize().scale(-1);
     } else {
-        const right = new BABYLON.Vector3(toPlayer.z, 0, -toPlayer.x).normalize();
+        const right = new BABYLON.Vector3(toTarget.z, 0, -toTarget.x).normalize();
         moveDirection.copyFrom(right).scale(Math.sin(npc.walkTime * 0.9 + npc.origin.x));
-        moveDirection.addInPlace(toPlayer.normalize().scale((7.5 - distance) * 0.16));
+        moveDirection.addInPlace(toTarget.normalize().scale((7.5 - distance) * 0.16));
         if (moveDirection.lengthSquared() > 1) {
             moveDirection.normalize();
         }
@@ -1014,15 +1170,15 @@ function updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, all
         bs.noticeTimer -= dt;
     }
 
-    if (bs.burstCooldown <= 0 && bs.burstRemaining <= 0 && bs.noticeTimer <= 0 && distance < 28) {
+    if (bs.burstCooldown <= 0 && bs.burstRemaining <= 0 && bs.noticeTimer <= 0 && distance < 30) {
         bs.burstRemaining = 3;
         bs.shotTimer = 0;
     }
 
     if (bs.burstRemaining > 0) {
         bs.shotTimer -= dt;
-        if (bs.shotTimer <= 0 && distance < 30) {
-            fireMafiaShot(npc, playerMesh, playerController, audioSystem, onPromptChange, allNpcs);
+        if (bs.shotTimer <= 0 && distance < 32) {
+            fireMafiaShot(npc, target, playerController, audioSystem, onPromptChange, allNpcs, terrain, collisionWorld);
             bs.burstRemaining -= 1;
             bs.shotTimer = 0.12;
             if (bs.burstRemaining <= 0) {
@@ -1032,46 +1188,181 @@ function updateMafiaNpc(npc, collisionWorld, playerController, deltaSeconds, all
     }
 }
 
-function fireMafiaShot(npc, playerMesh, playerController, audioSystem, onPromptChange, allNpcs = []) {
+function fireMafiaShot(npc, target, playerController, audioSystem, onPromptChange, allNpcs = [], terrain = null, collisionWorld = null) {
+    fireNpcShot({
+        npc,
+        target,
+        playerController,
+        audioSystem,
+        onPromptChange,
+        allNpcs,
+        terrain,
+        collisionWorld,
+        damage: 5,
+        maxRange: 34,
+        spreadX: 0.075,
+        spreadY: 0.05,
+        crouchThreshold: 0.44,
+        standThreshold: 0.68,
+        tracerName: "mafiaAkTracer",
+        hitColor: [1, 0.42, 0.16],
+        missColor: [1, 0.78, 0.3],
+        resetPrompt: "You got wasted — mafia reset to their spots",
+    });
+}
+
+function getNpcMuzzlePosition(npc, offsetY = 1.34) {
+    const forward = getForward(npc.proxy);
+    const right = getRight(npc.proxy);
+    return npc.proxy.position.add(new BABYLON.Vector3(0, offsetY, 0))
+        .add(forward.scale(0.95))
+        .add(right.scale(0.18));
+}
+
+function findNpcBulletIntercept(shooter, npcs, origin, direction, maxDistance) {
+    const shooterFaction = getNpcFaction(shooter);
+    let best = null;
+
+    for (const other of npcs) {
+        if (!other || other === shooter || other.defeated || other.behavior === "drone" || other.ridden) {
+            continue;
+        }
+        if (getNpcFaction(other) === shooterFaction) {
+            continue;
+        }
+        const center = other.proxy.position.add(new BABYLON.Vector3(0, other.targetYOffset ?? 0.85, 0));
+        const toTarget = center.subtract(origin);
+        const along = BABYLON.Vector3.Dot(toTarget, direction);
+        if (along <= 0.2 || along >= maxDistance) {
+            continue;
+        }
+        const closest = origin.add(direction.scale(along));
+        const missDistance = BABYLON.Vector3.Distance(center, closest);
+        const hitRadius = Math.max(0.58, (other.collisionRadius ?? 0.48) * 1.08);
+        if (missDistance > hitRadius) {
+            continue;
+        }
+        if (!best || along < best.along) {
+            best = { npc: other, along, point: closest };
+        }
+    }
+
+    return best;
+}
+
+function fireNpcShot({
+    npc,
+    target,
+    playerController,
+    audioSystem,
+    onPromptChange,
+    allNpcs = [],
+    terrain = null,
+    collisionWorld = null,
+    damage,
+    maxRange,
+    spreadX,
+    spreadY,
+    crouchThreshold,
+    standThreshold,
+    tracerName,
+    hitColor,
+    missColor,
+    resetPrompt,
+}) {
+    if (!target || (target.kind === "npc" && (!target.npc || target.npc.defeated))) {
+        return;
+    }
     const scene = npc.proxy.getScene();
-    const start = getMafiaMuzzlePosition(npc);
-    const crouching = Boolean(playerController.crouching);
-    const target = playerMesh.position.add(new BABYLON.Vector3(0, crouching ? 0.82 : 1.15, 0));
-    const direction = target.subtract(start);
-    direction.y += 0.05;
+    const start = getNpcMuzzlePosition(npc, 1.34);
+    let targetPoint;
+    if (target.kind === "player") {
+        targetPoint = playerController.mesh.position.add(new BABYLON.Vector3(0, playerController.crouching ? 0.82 : 1.15, 0));
+    } else {
+        targetPoint = target.npc.proxy.position.add(new BABYLON.Vector3(0, target.npc.targetYOffset ?? 0.85, 0));
+    }
+    const direction = targetPoint.subtract(start);
+    direction.y += 0.04;
     if (direction.lengthSquared() < 0.001) {
         return;
     }
     direction.normalize();
-    direction.x += (Math.random() - 0.5) * 0.075;
-    direction.y += (Math.random() - 0.5) * 0.05;
-    direction.z += (Math.random() - 0.5) * 0.075;
+    direction.x += (Math.random() - 0.5) * spreadX;
+    direction.y += (Math.random() - 0.5) * spreadY;
+    direction.z += (Math.random() - 0.5) * spreadX;
     direction.normalize();
 
-    const maxRange = 34;
-    const toTarget = target.subtract(start);
-    const along = BABYLON.Vector3.Dot(toTarget, direction);
-    const closest = start.add(direction.scale(Math.max(0, along)));
-    const missDistance = BABYLON.Vector3.Distance(target, closest);
-    const hit = along > 0 && along < maxRange && missDistance < (crouching ? 0.44 : 0.68);
-    const end = hit ? target : start.add(direction.scale(maxRange));
+    const envHit = raycastWorld(scene, collisionWorld, terrain, start, direction, maxRange);
+    const envDistance = envHit?.distance ?? Infinity;
+    const maxDistance = Math.min(maxRange, envDistance);
+    const npcHit = findNpcBulletIntercept(npc, allNpcs, start, direction, maxDistance);
 
-    if (hit) {
-        const result = playerController.applyDamage(5, npc.proxy.position);
+    let playerHit = null;
+    const playerMesh = playerController?.mesh;
+    if (playerMesh && playerController.active && playerController.controlsEnabled) {
+        const point = playerMesh.position.add(new BABYLON.Vector3(0, playerController.crouching ? 0.82 : 1.15, 0));
+        const toPlayer = point.subtract(start);
+        const along = BABYLON.Vector3.Dot(toPlayer, direction);
+        if (along > 0.2 && along < maxDistance) {
+            const closest = start.add(direction.scale(along));
+            const missDistance = BABYLON.Vector3.Distance(point, closest);
+            const threshold = playerController.crouching ? crouchThreshold : standThreshold;
+            if (missDistance <= threshold) {
+                playerHit = { along, point: closest };
+            }
+        }
+    }
+
+    const npcAlong = npcHit?.along ?? Infinity;
+    const playerAlong = playerHit?.along ?? Infinity;
+    let end = start.add(direction.scale(maxRange));
+    let hitSomething = false;
+
+    if (envHit && envDistance <= npcAlong && envDistance <= playerAlong) {
+        end = envHit.point;
+        spawnBulletImpact(scene, envHit.point);
+    } else if (npcHit && npcAlong <= playerAlong) {
+        end = npcHit.point;
+        hitSomething = true;
+        applyCrossfireDamage(npcHit.npc, damage, direction, npc, allNpcs, onPromptChange);
+    } else if (playerHit) {
+        end = playerHit.point;
+        hitSomething = true;
+        const result = playerController.applyDamage(damage, npc.proxy.position);
         if (result.died) {
             resetMafiaGuards(allNpcs);
             resetMilitarySoldiers(allNpcs);
+            clearFactionHostilities();
             if (typeof onPromptChange === "function") {
-                onPromptChange("You got wasted — mafia reset to their spots", { holdMs: 2800 });
+                onPromptChange(resetPrompt, { holdMs: 2800 });
             }
         }
     }
 
     npc.model?.controller?.kickRecoil?.();
     audioSystem?.playMafiaGunshot?.();
-    createMafiaTracer(scene, start, end, hit);
+    createNpcTracer(scene, start, end, hitSomething, tracerName, hitColor, missColor);
 }
 
+function createNpcTracer(scene, start, end, hit, tracerName, hitColor, missColor) {
+    const tracer = BABYLON.MeshBuilder.CreateTube(
+        tracerName,
+        { path: [start, end], radius: hit ? 0.04 : 0.025, tessellation: 5 },
+        scene,
+    );
+    const material = new BABYLON.StandardMaterial(`${tracerName}Material`, scene);
+    material.emissiveColor = new BABYLON.Color3(
+        hit ? hitColor[0] : missColor[0],
+        hit ? hitColor[1] : missColor[1],
+        hit ? hitColor[2] : missColor[2],
+    );
+    material.diffuseColor = material.emissiveColor;
+    tracer.material = material;
+    window.setTimeout(() => {
+        tracer.dispose();
+        material.dispose();
+    }, 75);
+}
 
 function resetMafiaGuards(npcs) {
     for (const npc of npcs) {
@@ -1085,6 +1376,8 @@ function resetMafiaGuards(npcs) {
         npc.health = npc.maxHealth;
         npc.defeated = false;
         npc.alerted = false;
+        npc.playerHostile = false;
+        npc.warCalmTimer = 0;
         npc.flinchTime = 0;
         if (npc.ragdoll?.nativeRagdoll) {
             npc.ragdoll.nativeRagdoll.dispose();
@@ -1127,32 +1420,6 @@ function resetMafiaGuards(npcs) {
             limb?.rotation.set(0, 0, 0);
         }
     }
-}
-
-function getMafiaMuzzlePosition(npc) {
-    const forward = getForward(npc.proxy);
-    const right = getRight(npc.proxy);
-    return npc.proxy.position.add(new BABYLON.Vector3(0, 1.34, 0))
-        .add(forward.scale(0.95))
-        .add(right.scale(0.18));
-}
-
-function createMafiaTracer(scene, start, end, hit) {
-    const tracer = BABYLON.MeshBuilder.CreateTube(
-        "mafiaAkTracer",
-        { path: [start, end], radius: hit ? 0.04 : 0.025, tessellation: 5 },
-        scene,
-    );
-    const material = new BABYLON.StandardMaterial("mafiaAkTracerMaterial", scene);
-    material.emissiveColor = hit
-        ? new BABYLON.Color3(1, 0.42, 0.16)
-        : new BABYLON.Color3(1, 0.78, 0.3);
-    material.diffuseColor = material.emissiveColor;
-    tracer.material = material;
-    window.setTimeout(() => {
-        tracer.dispose();
-        material.dispose();
-    }, 75);
 }
 
 function integrateNpcVelocity(npc, collisionWorld, deltaSeconds, drag) {
@@ -1416,16 +1683,18 @@ function damageNpc(npc, damage, npcs = [], options = {}) {
             alertMafia(npc, npcs, 26);
         }
         if (npc.behavior === "military") {
+            npc.playerHostile = true;
             npc.militaryState.attacked = true;
-            alertMilitary(npc, npcs, 45, true);
+            alertMilitary(npc, npcs, 45, { attacked: true, playerHostile: true });
         }
     } else {
         if (npc.behavior === "mafia") {
             alertMafia(npc, npcs, 26);
         }
         if (npc.behavior === "military") {
+            npc.playerHostile = true;
             npc.militaryState.attacked = true;
-            alertMilitary(npc, npcs, 45, true);
+            alertMilitary(npc, npcs, 45, { attacked: true, playerHostile: true });
         }
     }
 
@@ -1769,7 +2038,7 @@ function updateRiflePropAnimation(model, moveAmount) {
     model.weapon.rotation.z = base.rotation.z + sway * 0.025 * idle;
 }
 
-function alertMilitary(sourceNpc, npcs, radius = 40, attacked = false) {
+function alertMilitary(sourceNpc, npcs, radius = 40, { attacked = false, playerHostile = false } = {}) {
     for (const npc of npcs) {
         if (!npc || npc.behavior !== "military" || npc.defeated) {
             continue;
@@ -1778,6 +2047,9 @@ function alertMilitary(sourceNpc, npcs, radius = 40, attacked = false) {
             continue;
         }
         npc.militaryState.calmTimer = 0;
+        if (playerHostile) {
+            npc.playerHostile = true;
+        }
         if (attacked) {
             npc.militaryState.attacked = true;
         }
@@ -1791,60 +2063,62 @@ function alertMilitary(sourceNpc, npcs, radius = 40, attacked = false) {
     }
 }
 
-function updateMilitaryNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange) {
+function updateMilitaryNpc(npc, collisionWorld, playerController, deltaSeconds, allNpcs, audioSystem, onPromptChange, terrain = null) {
     const dt = Math.min(deltaSeconds, 0.05);
     const bs = npc.behaviorState;
     const ms = npc.militaryState;
     const playerMesh = playerController?.mesh;
     const playerTargetable = Boolean(playerMesh && playerController.active && playerController.controlsEnabled);
-    const toPlayer = playerMesh
-        ? playerMesh.position.clone().subtract(npc.proxy.position)
-        : new BABYLON.Vector3();
-    toPlayer.y = 0;
-    const distance = toPlayer.length();
-    const playerInBase = Boolean(playerMesh && isMilitaryBaseInterior(playerMesh.position.x, playerMesh.position.z));
+    const playerPosition = playerMesh?.position ?? new BABYLON.Vector3(0, 0, 0);
+    const playerInBase = Boolean(playerMesh && isMilitaryBaseInterior(playerPosition.x, playerPosition.z));
+    const hostileNpcTarget = findHostileNpcTarget(npc, allNpcs);
 
-    if (!npc.alerted && playerTargetable && playerInBase) {
-        ms.attacked = false;
+    if (playerTargetable && playerInBase && !npc.playerHostile) {
         ms.trespassWarned = true;
-        alertMilitary(npc, allNpcs, 90, false);
+        npc.playerHostile = true;
+        alertMilitary(npc, allNpcs, 90, { attacked: ms.attacked, playerHostile: true });
         if (typeof onPromptChange === "function") {
             onPromptChange("Air Force Base: restricted area — leave now!", { holdMs: 2400 });
         }
     }
 
+    if (!npc.alerted && hostileNpcTarget) {
+        ms.calmTimer = 0;
+        alertMilitary(npc, allNpcs, 90, { attacked: false, playerHostile: npc.playerHostile });
+    }
+
     if (npc.alerted) {
-        if (ms.attacked || playerInBase) {
+        if (ms.attacked || playerInBase || hostileNpcTarget) {
             ms.calmTimer = 0;
         } else {
             ms.calmTimer += dt;
         }
-        if (!ms.attacked && ms.calmTimer > 4.5) {
+        if (!ms.attacked && !hostileNpcTarget && ms.calmTimer > 4.5) {
             calmMilitary(npc, allNpcs);
             return;
         }
-        if (ms.attacked && !playerInBase && distance > 58 && ms.calmTimer > 12) {
-            calmMilitary(npc, allNpcs);
-            return;
-        }
-        if (!playerTargetable || !playerMesh) {
+        const target = selectNpcCombatTarget(npc, playerController, allNpcs);
+        if (!target) {
             npc.model.combatFocused = true;
             animateHumanoid(npc.model, npc.walkTime, 0, dt);
             return;
         }
 
         npc.model.combatFocused = true;
-        faceDirection(npc.proxy, toPlayer);
+        const toTarget = target.anchor.clone().subtract(npc.proxy.position);
+        toTarget.y = 0;
+        const distance = toTarget.length();
+        faceDirection(npc.proxy, toTarget);
 
         const moveDirection = new BABYLON.Vector3();
         if (distance > 13) {
-            moveDirection.copyFrom(toPlayer).normalize();
+            moveDirection.copyFrom(toTarget).normalize();
         } else if (distance < 5) {
-            moveDirection.copyFrom(toPlayer).normalize().scale(-1);
+            moveDirection.copyFrom(toTarget).normalize().scale(-1);
         } else {
-            const right = new BABYLON.Vector3(toPlayer.z, 0, -toPlayer.x).normalize();
+            const right = new BABYLON.Vector3(toTarget.z, 0, -toTarget.x).normalize();
             moveDirection.copyFrom(right).scale(Math.sin(npc.walkTime * 0.8 + npc.origin.x));
-            moveDirection.addInPlace(toPlayer.normalize().scale((8.5 - distance) * 0.16));
+            moveDirection.addInPlace(toTarget.normalize().scale((8.5 - distance) * 0.16));
             if (moveDirection.lengthSquared() > 1) {
                 moveDirection.normalize();
             }
@@ -1886,7 +2160,7 @@ function updateMilitaryNpc(npc, collisionWorld, playerController, deltaSeconds, 
         if (bs.burstRemaining > 0) {
             bs.shotTimer -= dt;
             if (bs.shotTimer <= 0 && distance < 40) {
-                fireMilitaryShot(npc, playerMesh, playerController, audioSystem, onPromptChange, allNpcs);
+                fireMilitaryShot(npc, target, playerController, audioSystem, onPromptChange, allNpcs, terrain, collisionWorld);
                 bs.burstRemaining -= 1;
                 bs.shotTimer = 0.1;
                 if (bs.burstRemaining <= 0) {
@@ -1956,6 +2230,7 @@ function calmMilitary(sourceNpc, npcs) {
             continue;
         }
         npc.alerted = false;
+        npc.playerHostile = false;
         npc.militaryState.attacked = false;
         npc.militaryState.calmTimer = 0;
         npc.militaryState.trespassWarned = false;
@@ -1965,78 +2240,31 @@ function calmMilitary(sourceNpc, npcs) {
         npc.behaviorState.burstRemaining = 0;
         npc.behaviorState.shotTimer = 0;
         npc.behaviorState.burstCooldown = 0;
-        if (npc.patrol?.length) {
-            let bestIndex = 0;
-            let bestDistance = Infinity;
-            for (let i = 0; i < npc.patrol.length; i += 1) {
-                const d = Math.hypot(npc.patrol[i].x - npc.proxy.position.x, npc.patrol[i].z - npc.proxy.position.z);
-                if (d < bestDistance) {
-                    bestDistance = d;
-                    bestIndex = i;
-                }
-            }
-            npc.patrolIndex = bestIndex;
-        }
         npc.patrolWait = 0.4 + Math.random() * 0.8;
     }
 }
 
-function fireMilitaryShot(npc, playerMesh, playerController, audioSystem, onPromptChange, allNpcs = []) {
-    const scene = npc.proxy.getScene();
-    const start = getMafiaMuzzlePosition(npc);
-    const crouching = Boolean(playerController.crouching);
-    const target = playerMesh.position.add(new BABYLON.Vector3(0, crouching ? 0.82 : 1.15, 0));
-    const direction = target.subtract(start);
-    direction.y += 0.04;
-    if (direction.lengthSquared() < 0.001) {
-        return;
-    }
-    direction.normalize();
-    direction.x += (Math.random() - 0.5) * 0.06;
-    direction.y += (Math.random() - 0.5) * 0.04;
-    direction.z += (Math.random() - 0.5) * 0.06;
-    direction.normalize();
-
-    const maxRange = 38;
-    const toTarget = target.subtract(start);
-    const along = BABYLON.Vector3.Dot(toTarget, direction);
-    const closest = start.add(direction.scale(Math.max(0, along)));
-    const missDistance = BABYLON.Vector3.Distance(target, closest);
-    const hit = along > 0 && along < maxRange && missDistance < (crouching ? 0.38 : 0.6);
-    const end = hit ? target : start.add(direction.scale(maxRange));
-
-    if (hit) {
-        const result = playerController.applyDamage(4, npc.proxy.position);
-        if (result.died) {
-            resetMilitarySoldiers(allNpcs);
-            resetMafiaGuards(allNpcs);
-            if (typeof onPromptChange === "function") {
-                onPromptChange("You got wasted — Air Force Base guards returned to patrol", { holdMs: 2800 });
-            }
-        }
-    }
-
-    npc.model?.controller?.kickRecoil?.();
-    audioSystem?.playMafiaGunshot?.();
-    createMilitaryTracer(scene, start, end, hit);
-}
-
-function createMilitaryTracer(scene, start, end, hit) {
-    const tracer = BABYLON.MeshBuilder.CreateTube(
-        "militaryTracer",
-        { path: [start, end], radius: hit ? 0.038 : 0.024, tessellation: 5 },
-        scene,
-    );
-    const material = new BABYLON.StandardMaterial("militaryTracerMaterial", scene);
-    material.emissiveColor = hit
-        ? new BABYLON.Color3(1, 0.35, 0.2)
-        : new BABYLON.Color3(1, 0.86, 0.46);
-    material.diffuseColor = material.emissiveColor;
-    tracer.material = material;
-    window.setTimeout(() => {
-        tracer.dispose();
-        material.dispose();
-    }, 75);
+function fireMilitaryShot(npc, target, playerController, audioSystem, onPromptChange, allNpcs = [], terrain = null, collisionWorld = null) {
+    fireNpcShot({
+        npc,
+        target,
+        playerController,
+        audioSystem,
+        onPromptChange,
+        allNpcs,
+        terrain,
+        collisionWorld,
+        damage: 4,
+        maxRange: 38,
+        spreadX: 0.06,
+        spreadY: 0.04,
+        crouchThreshold: 0.38,
+        standThreshold: 0.6,
+        tracerName: "militaryTracer",
+        hitColor: [1, 0.35, 0.2],
+        missColor: [1, 0.86, 0.46],
+        resetPrompt: "You got wasted — Air Force Base guards returned to patrol",
+    });
 }
 
 function resetMilitarySoldiers(npcs) {
@@ -2051,6 +2279,8 @@ function resetMilitarySoldiers(npcs) {
         npc.health = npc.maxHealth;
         npc.defeated = false;
         npc.alerted = false;
+        npc.playerHostile = false;
+        npc.warCalmTimer = 0;
         npc.flinchTime = 0;
         npc.walkTime = Math.random() * Math.PI * 2;
         if (npc.ragdoll?.nativeRagdoll) {

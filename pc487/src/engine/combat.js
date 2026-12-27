@@ -1,5 +1,6 @@
 import { GAMEPAD_BUTTONS, isGamepadButtonDown } from "./gamepad.js";
 import { resetAiming, setAimLock, setAimTarget, setAiming } from "./aiming.js";
+import { raycastWorld, spawnBulletImpact } from "./ballistics.js";
 
 const PISTOL_DAMAGE = 34;
 const PISTOL_RANGE = 42;
@@ -16,7 +17,7 @@ const MELEE_CONE_DOT = 0.56;
 const PISTOL_AIM_ASSIST_RADIUS = 1.15;
 const ROCK_AIM_ASSIST_RADIUS = 1.85;
 
-export function createCombatSystem({ scene, playerController, vehicleController, itemSystem, npcSystem, audioSystem, onPromptChange }) {
+export function createCombatSystem({ scene, playerController, vehicleController, itemSystem, npcSystem, audioSystem, onPromptChange, collisionWorld = null, terrain = null }) {
     const input = createInputState(scene.getEngine().getRenderingCanvas());
     const state = {
         cooldown: 0,
@@ -40,6 +41,8 @@ export function createCombatSystem({ scene, playerController, vehicleController,
             onPromptChange,
             deltaSeconds,
             reticle,
+            collisionWorld,
+            terrain,
         });
     });
 
@@ -56,7 +59,7 @@ export function createCombatSystem({ scene, playerController, vehicleController,
     };
 }
 
-function updateCombat({ scene, playerController, vehicleController, itemSystem, npcSystem, audioSystem, input, state, onPromptChange, deltaSeconds, reticle }) {
+function updateCombat({ scene, playerController, vehicleController, itemSystem, npcSystem, audioSystem, input, state, onPromptChange, deltaSeconds, reticle, collisionWorld = null, terrain = null }) {
     state.cooldown = Math.max(0, state.cooldown - deltaSeconds);
     state.messageTime = Math.max(0, state.messageTime - deltaSeconds);
 
@@ -65,7 +68,7 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
 
     if (aiming) {
         const weapon = getActiveWeapon(itemSystem);
-        state.aimLock = getAimLockTarget({ scene, npcSystem, weapon, currentLock: state.aimLock });
+        state.aimLock = getAimLockTarget({ scene, npcSystem, weapon, currentLock: state.aimLock, collisionWorld, terrain });
         if (state.aimLock && !state.aimLock.npc.defeated) {
             state.aimLock.point = state.aimLock.npc.proxy.position.add(
                 new BABYLON.Vector3(0, state.aimLock.npc.targetYOffset, 0),
@@ -145,7 +148,9 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
     }
 
     const shot = shooter.getShotVector();
-    const hit = weapon.kind === "ranged"
+    const environmentHit = raycastWorld(scene, collisionWorld, terrain, shot.origin, shot.direction, weapon.range);
+    const environmentDistance = environmentHit?.distance ?? Infinity;
+    const rawHit = weapon.kind === "ranged"
         ? npcSystem.findRangedTarget({
             origin: shot.origin,
             direction: shot.direction,
@@ -158,23 +163,35 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
             range: weapon.range,
             minDot: weapon.minDot,
         });
+    const hit = rawHit && rawHit.distance <= environmentDistance + 0.001 ? rawHit : null;
+    const blocked = !hit && Boolean(environmentHit);
 
     if (weapon.id === "pistol" || weapon.id === "ak") {
         const tracerEnd = hit
             ? hit.npc.proxy.position.add(new BABYLON.Vector3(0, 0.9, 0))
-            : shot.origin.add(shot.direction.scale(weapon.range));
+            : blocked
+                ? environmentHit.point
+                : shot.origin.add(shot.direction.scale(weapon.range));
         createTracer(scene, shot.origin, tracerEnd, Boolean(hit));
+        if (blocked) {
+            spawnBulletImpact(scene, environmentHit.point);
+        }
     } else if (weapon.id === "rock") {
         const projectileEnd = hit
             ? hit.npc.proxy.position.add(new BABYLON.Vector3(0, 0.75, 0))
-            : shot.origin.add(shot.direction.scale(weapon.range));
+            : blocked
+                ? environmentHit.point
+                : shot.origin.add(shot.direction.scale(weapon.range));
         createRockProjectile(scene, shot.origin, projectileEnd, Boolean(hit));
+        if (blocked) {
+            spawnBulletImpact(scene, environmentHit.point, [0.65, 0.62, 0.55]);
+        }
     } else {
         createStickSwing(scene, shot.origin, shot.direction, Boolean(hit));
     }
 
     if (!hit) {
-        showCombatMessage(onPromptChange, state, weapon.id === "stick" ? "Swung wide" : "Miss");
+        showCombatMessage(onPromptChange, state, blocked ? "Blocked by cover" : weapon.id === "stick" ? "Swung wide" : "Miss");
         return;
     }
 
@@ -337,7 +354,7 @@ function getPlayerAimDirection({ scene, playerController, origin, aimPoint, weap
     return cameraForward;
 }
 
-function getAimLockTarget({ scene, npcSystem, weapon, currentLock }) {
+function getAimLockTarget({ scene, npcSystem, weapon, currentLock, collisionWorld = null, terrain = null }) {
     const camera = scene.activeCamera;
 
     if (!camera || !Array.isArray(npcSystem?.npcs)) {
@@ -367,6 +384,11 @@ function getAimLockTarget({ scene, npcSystem, weapon, currentLock }) {
         const minDot = isCurrent ? 0.78 : 0.93;
 
         if (dot < minDot) {
+            continue;
+        }
+
+        const occlusion = raycastWorld(scene, collisionWorld, terrain, ray.origin, ray.direction, distance);
+        if (occlusion && occlusion.distance < distance - 0.05) {
             continue;
         }
 

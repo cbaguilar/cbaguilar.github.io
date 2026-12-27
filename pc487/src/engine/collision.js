@@ -9,6 +9,19 @@ export function createCollisionWorld(blockers) {
     }));
 
     return {
+        raycast(origin, direction, maxDistance = Number.POSITIVE_INFINITY) {
+            let best = null;
+            for (const bound of bounds) {
+                const distance = rayIntersectsBox(origin, direction, bound, maxDistance);
+                if (distance !== null && (!best || distance < best.distance)) {
+                    best = { distance };
+                }
+            }
+            if (best) {
+                best.point = origin.add(direction.scale(best.distance));
+            }
+            return best;
+        },
         resolveCircleMovement(position, previousPosition, radius, { bottomY = 0, height = 2 } = {}) {
             const resolved = previousPosition.clone();
             const distance = Math.hypot(position.x - previousPosition.x, position.z - previousPosition.z);
@@ -38,6 +51,37 @@ export function createCollisionWorld(blockers) {
             return resolved;
         },
     };
+}
+
+function rayIntersectsBox(origin, direction, bound, maxDistance) {
+    let tMin = 0;
+    let tMax = maxDistance;
+    const axes = [
+        [origin.x, direction.x, bound.minX, bound.maxX],
+        [origin.y, direction.y, bound.minY, bound.maxY],
+        [origin.z, direction.z, bound.minZ, bound.maxZ],
+    ];
+    for (const [originValue, directionValue, min, max] of axes) {
+        if (Math.abs(directionValue) < 0.000001) {
+            if (originValue < min || originValue > max) {
+                return null;
+            }
+            continue;
+        }
+        let t1 = (min - originValue) / directionValue;
+        let t2 = (max - originValue) / directionValue;
+        if (t1 > t2) {
+            const swap = t1;
+            t1 = t2;
+            t2 = swap;
+        }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) {
+            return null;
+        }
+    }
+    return tMin >= 0 && tMin <= maxDistance ? tMin : null;
 }
 
 function circleIntersectsBox(position, radius, bound) {
