@@ -16,6 +16,7 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+EXPORT_GLB_MODE = "--export-glb" in sys.argv
 RENDER_DIR = os.path.join(SCRIPT_DIR, "renders")
 os.makedirs(RENDER_DIR, exist_ok=True)
 
@@ -253,8 +254,8 @@ def add_curved_drum_logo(prefix, F, axis, side, up, radius_at, s_center, scale=1
     bpy.data.meshes.remove(tmesh)
 
     def map_uv(u, v):
-        # orient the wordmark so it reads left-to-right on the driver (left) side in-game
-        s = s_center - u
+        # Blender renders read the wordmark correctly with +u; glTF/Babylon handedness needs the mirrored wrap.
+        s = s_center + (-u if EXPORT_GLB_MODE else u)
         r = radius_at(s) + 0.008
         ang = v / r
         return F + axis * s + (side * math.cos(ang) + up * math.sin(ang)) * r
@@ -466,18 +467,45 @@ for side in (-1, 1):
     make_tube("HydHoseB", (-3.55, side * 0.36, 2.1), (-2.75, side * 0.58, 1.28), 0.026, M["plastic"], 10)
 
 # Mirrors / cab and hood -------------------------------------------------
-make_box("Hood", (3.615, 0, 1.60), (2.15, 2.0, 0.95), M["white"], bevel=0.12, segments=5)
-# hood top slope cap
-hood_top = make_box("HoodTop", (3.58, 0, 2.13), (1.65, 1.72, 0.12), M["white"], bevel=0.05, rot=(0, math.radians(6), 0))
-# hood side chrome strips / latches
+# Single smooth sloping hood shell (cowl high at cab, tapering down to the grille).
+def build_hood():
+    sections = [
+        (2.54, 1.06, 1.09, 2.13),
+        (3.15, 1.03, 1.09, 2.11),
+        (3.85, 0.98, 1.10, 2.06),
+        (4.38, 0.92, 1.12, 1.99),
+        (4.70, 0.86, 1.13, 1.94),
+    ]
+    verts = []
+    for x, hw, z_bot, z_top in sections:
+        verts.extend([
+            (x, -hw, z_bot), (x, hw, z_bot), (x, hw, z_top), (x, -hw, z_top),
+        ])
+    faces = []
+    n = len(sections)
+    for i in range(n - 1):
+        a = i * 4
+        b = (i + 1) * 4
+        faces.extend([
+            (a + 0, a + 1, b + 1, b + 0),  # bottom
+            (a + 1, a + 2, b + 2, b + 1),  # right side
+            (a + 2, a + 3, b + 3, b + 2),  # top
+            (a + 3, a + 0, b + 0, b + 3),  # left side
+        ])
+    faces.append((0, 3, 2, 1))          # rear cap
+    end = (n - 1) * 4
+    faces.append((end, end + 1, end + 2, end + 3))  # front cap
+    return make_mesh("Hood", verts, faces, M["white"], smooth=True, bevel=0.085, bevel_segments=4)
+
+
+build_hood()
+# hood side chrome strips / latches / hood numbers follow the tapered hood sides
 for side in (-1, 1):
-    make_box("HoodSideChrome", (3.45, side * 1.008, 1.67), (1.1, 0.025, 0.035), M["chrome"], bevel=0.01)
-    for x in (2.95, 4.25):
-        make_box("HoodLatch", (x, side * 1.01, 1.35), (0.09, 0.035, 0.16), M["chrome"], bevel=0.018)
-# vertical hood numbers
-for side in (-1, 1):
-    add_text("HoodNumber", "6\n8\n4\n0\n5", (4.22, side * 1.012, 1.64), "L" if side > 0 else "R",
-             0.10, M["navy_text"], extrude=0.002, line_spacing=0.88)
+    make_box("HoodSideChrome", (3.55, side * 0.985, 1.66), (1.05, 0.022, 0.032), M["chrome"], bevel=0.01)
+    for x, hw in ((2.98, 1.02), (4.16, 0.94)):
+        make_box("HoodLatch", (x, side * (hw + 0.008), 1.35), (0.085, 0.032, 0.15), M["chrome"], bevel=0.018)
+    add_text("HoodNumber", "6\n8\n4\n0\n5", (4.27, side * 0.935, 1.62), "L" if side > 0 else "R",
+             0.095, M["navy_text"], extrude=0.002, line_spacing=0.88)
 
 # cab
 make_box("CabBody", (1.93, 0, 1.98), (1.34, 2.36, 1.80), M["white"], bevel=0.095, segments=5)
@@ -561,7 +589,7 @@ for side in (-1, 1):
     make_box("RearDeckToolbox", (-3.2, side * 0.82, 1.37), (0.9, 0.55, 0.2), M["offwhite"], bevel=0.03)
 
 # Hood front / grille / bumper / lights
-make_box("HoodFrontFascia", (4.72, 0, 1.58), (0.16, 1.74, 0.86), M["white"], bevel=0.05)
+make_box("HoodFrontFascia", (4.74, 0, 1.54), (0.16, 1.74, 0.78), M["white"], bevel=0.05)
 make_box("GrilleSurround", (4.815, 0, 1.48), (0.09, 1.44, 0.86), M["chrome"], bevel=0.045)
 make_box("GrilleCore", (4.835, 0, 1.48), (0.06, 1.22, 0.7), M["dark"], bevel=0.02)
 for i in range(11):
