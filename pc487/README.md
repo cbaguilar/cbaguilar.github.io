@@ -35,7 +35,7 @@ If that file is missing, it falls back to a simple block humanoid. See `docs/mod
 - `WASD`: move on foot or drive.
 - `J` or the mobile Jump button: jump on foot. Jumping stands you up if crouched.
 - `C` (or L3 on PS4 / mobile Crouch): toggle crouch. Crouching slows you down, lowers your profile (harder for mafia AK fire to hit), and keeps your gun steady while aiming.
-- `E`: enter or exit the nearby vehicle.
+- `E`: enter or exit the nearby vehicle (the cement mixer now uses the Blender-authored CEMEX truck GLB, `assets/models/cement_truck.glb`, with independent steering/spinning wheels and rotating mixer drum).
 - `F`: pick up a nearby item.
 - `V` (or R3 on PS4 / the 1st Person button): toggle first-person view on foot. In first person the camera sits at eye height, right-drag (or right stick / touch drag) looks around, and left click fires along the crosshair. The equipped weapon appears as a simple viewmodel; aiming zooms slightly and still locks targets under the crosshair.
 - Mafia camp east of the starting wash: two blacked-out pickups (both drivable — press `E` near one), armed guards and the boss (sombrero + gold chain). They stay calm unless you shoot them; once provoked, the camp returns fire with AK tracers and drains your health. Dying respawns you at the mudpit and resets the mafia to their guard posts. Pick up the **Cuerno de Chivo** (AK-47) on the ground by the camp; it hits harder and has longer range than the pistol.

@@ -811,7 +811,12 @@ function updateDrumSpin(mesh, movement, deltaSeconds, settings) {
     const speedRatio = clamp(Math.abs(movement.speed) / settings.maxForward, 0, 1);
     const rate = movement.active && !movement.destroyed ? 1.15 + speedRatio * 2.8 : 0.5;
     movement.mixerSpin += rate * dt;
-    drumSpin.rotation.y = movement.mixerSpin;
+    const spinAxis = drumSpin.metadata?.spinAxis;
+    if (spinAxis) {
+        drumSpin.rotationQuaternion = BABYLON.Quaternion.RotationAxis(spinAxis, movement.mixerSpin);
+    } else {
+        drumSpin.rotation.y = movement.mixerSpin;
+    }
 }
 
 function updateTruckLights(mesh, movement, throttle, handbrake) {
@@ -859,18 +864,21 @@ function updateVehicleDamageVisuals(mesh, damage) {
     if (paintMaterial) {
         const grime = damage / DESTROYED_DAMAGE;
         const base = mesh.metadata?.paintBaseColor;
-        if (base) {
-            paintMaterial.diffuseColor = new BABYLON.Color3(
+        const color = base
+            ? new BABYLON.Color3(
                 Math.max(0.01, base[0] * (1 - grime * 0.35)),
                 Math.max(0.01, base[1] * (1 - grime * 0.35)),
                 Math.max(0.01, base[2] * (1 - grime * 0.35)),
-            );
-        } else {
-            paintMaterial.diffuseColor = new BABYLON.Color3(
+            )
+            : new BABYLON.Color3(
                 0.87 - grime * 0.34,
                 0.86 - grime * 0.38,
                 0.82 - grime * 0.42,
             );
+        if (paintMaterial.albedoColor) {
+            paintMaterial.albedoColor = color;
+        } else {
+            paintMaterial.diffuseColor = color;
         }
     }
 }
@@ -1165,9 +1173,181 @@ function getVehicleBodyCircles(controller) {
     ];
 }
 
+async function loadCementTruckGlb(scene, root) {
+    if (!BABYLON.SceneLoader?.ImportMeshAsync) {
+        return null;
+    }
+
+    const result = await BABYLON.SceneLoader.ImportMeshAsync("", "assets/models/", "cement_truck.glb", scene);
+    const glbRoot = result.meshes[0];
+    if (!glbRoot) {
+        return null;
+    }
+
+    // Remove the procedural fallback visuals now that the GLB is ready.
+    const oldMeshes = root.getChildMeshes(false).slice();
+    for (const mesh of oldMeshes) {
+        mesh.dispose(false, true);
+    }
+    const oldTransforms = scene.transformNodes
+        .filter((node) => node !== root && typeof node.isDescendantOf === "function" && node.isDescendantOf(root))
+        .reverse();
+    for (const node of oldTransforms) {
+        node.dispose();
+    }
+
+    const wrapper = new BABYLON.TransformNode("CementTruckModelPivot", scene);
+    wrapper.parent = root;
+    wrapper.rotation.y = Math.PI / 2;
+    wrapper.scaling.setAll(1.1);
+    wrapper.position.set(0, -0.82, 0);
+    glbRoot.parent = wrapper;
+
+    root.computeWorldMatrix(true);
+    wrapper.computeWorldMatrix(true);
+    glbRoot.computeWorldMatrix(true);
+    for (const node of result.transformNodes) {
+        node.computeWorldMatrix(true);
+    }
+    for (const mesh of result.meshes) {
+        mesh.computeWorldMatrix(true);
+    }
+    root.computeWorldMatrix(true);
+    const rootInverse = BABYLON.Matrix.Invert(root.getWorldMatrix());
+
+    const wheelSpecs = [
+        ["Wheel_FL", { steers: true, isRear: false }],
+        ["Wheel_FR", { steers: true, isRear: false }],
+        ["Wheel_RL1", { steers: false, isRear: true }],
+        ["Wheel_RR1", { steers: false, isRear: true }],
+        ["Wheel_RL2", { steers: false, isRear: true }],
+        ["Wheel_RR2", { steers: false, isRear: true }],
+    ];
+    const wheels = [];
+    for (const [name, spec] of wheelSpecs) {
+        const node = result.transformNodes.find((item) => item.name === name) ?? scene.getTransformNodeByName(name);
+        if (!node) {
+            continue;
+        }
+        node.computeWorldMatrix(true);
+        const localPosition = BABYLON.Vector3.TransformCoordinates(node.getAbsolutePosition(), rootInverse);
+        const steerPivot = new BABYLON.TransformNode(`${name}_SteerPivot`, scene);
+        steerPivot.parent = root;
+        steerPivot.position.copyFrom(localPosition);
+        const spinPivot = new BABYLON.TransformNode(`${name}_SpinPivot`, scene);
+        spinPivot.parent = steerPivot;
+        spinPivot.position.setAll(0);
+        node.setParent(spinPivot);
+        wheels.push({
+            root: steerPivot,
+            tire: spinPivot,
+            rim: spinPivot,
+            hub: null,
+            steers: spec.steers,
+            isRear: spec.isRear,
+        });
+    }
+
+    const drumNode = result.transformNodes.find((item) => item.name === "DrumPivot") ?? scene.getTransformNodeByName("DrumPivot");
+    let drumSpin = null;
+    if (drumNode) {
+        drumNode.computeWorldMatrix(true);
+        const rootInverseForDrum = BABYLON.Matrix.Invert(root.getWorldMatrix());
+        const drumLocal = BABYLON.Vector3.TransformCoordinates(drumNode.getAbsolutePosition(), rootInverseForDrum);
+        // Drum axis from the Blender source (forward-up tilt), mapped into vehicle-local space.
+        const spinAxis = new BABYLON.Vector3(0, 0.1678, -0.98582).normalize();
+        const pivot = new BABYLON.TransformNode("CementTruckDrumSpinPivot", scene);
+        pivot.parent = root;
+        pivot.position.copyFrom(drumLocal);
+        pivot.metadata = { spinAxis };
+        drumNode.setParent(pivot);
+        drumSpin = pivot;
+    }
+
+    for (const mesh of result.meshes) {
+        mesh.isPickable = false;
+    }
+
+    tuneImportedTruckMaterials(result.meshes);
+
+    const materialByName = (name) => scene.getMaterialByName(name);
+    const paintMaterial = materialByName("CemexWhitePaint");
+    const brakeLightMaterial = materialByName("RedLens");
+    const reverseLightMaterial = materialByName("ReverseLens");
+    root.metadata = {
+        ...(root.metadata ?? {}),
+        wheels,
+        drumSpin,
+        paintMaterial,
+        paintBaseColor: [0.62, 0.66, 0.69],
+        brakeLightMaterial,
+        reverseLightMaterial,
+        damageMarks: [],
+        bodyParts: [root],
+        modelSource: "glb",
+        modelRoot: wrapper,
+    };
+    if (brakeLightMaterial?.emissiveColor) {
+        brakeLightMaterial.emissiveColor = new BABYLON.Color3(0.04, 0, 0);
+    }
+    if (reverseLightMaterial?.emissiveColor) {
+        reverseLightMaterial.emissiveColor = new BABYLON.Color3(0.04, 0.04, 0.04);
+    }
+    return wrapper;
+}
+
+function tuneImportedTruckMaterials(meshes) {
+    const materials = new Set();
+    for (const mesh of meshes) {
+        if (mesh.material) materials.add(mesh.material);
+    }
+    const tuning = {
+        CemexWhitePaint: { albedo: [0.62, 0.66, 0.69], metallic: 0.05, roughness: 0.3 },
+        CemexRedPaint: { albedo: [0.48, 0.02, 0.025], metallic: 0.04, roughness: 0.32 },
+        CemexNavyPaint: { albedo: [0.015, 0.045, 0.16], metallic: 0.04, roughness: 0.32 },
+        OffWhiteCompartment: { albedo: [0.55, 0.58, 0.6], metallic: 0.04, roughness: 0.36 },
+        Chrome: { albedo: [0.78, 0.82, 0.86], metallic: 0.35, roughness: 0.3 },
+        BrushedSteel: { albedo: [0.55, 0.58, 0.61], metallic: 0.3, roughness: 0.42 },
+        WheelChrome: { albedo: [0.74, 0.78, 0.82], metallic: 0.35, roughness: 0.32 },
+        BlackFrameMetal: { albedo: [0.08, 0.09, 0.1], metallic: 0.15, roughness: 0.58 },
+        BlackPlastic: { albedo: [0.035, 0.036, 0.04], metallic: 0.0, roughness: 0.62 },
+        BlackRubberTrim: { albedo: [0.04, 0.042, 0.045], metallic: 0.0, roughness: 0.68 },
+        TireRubber: { albedo: [0.025, 0.025, 0.028], metallic: 0.0, roughness: 0.9 },
+        CemexNavyInk: { albedo: [0.02, 0.05, 0.15], metallic: 0.0, roughness: 0.5 },
+        GreyInk: { albedo: [0.12, 0.13, 0.15], metallic: 0.0, roughness: 0.55 },
+        TintedGlass: { albedo: [0.025, 0.045, 0.06], metallic: 0.15, roughness: 0.12 },
+        AmberLens: { metallic: 0.0, roughness: 0.25 },
+        RedLens: { metallic: 0.0, roughness: 0.25 },
+        ReverseLens: { metallic: 0.0, roughness: 0.3 },
+        HeadlightLens: { metallic: 0.0, roughness: 0.2 },
+    };
+    for (const material of materials) {
+        const cfg = tuning[material.name];
+        material.backFaceCulling = false;
+        if (!cfg) {
+            continue;
+        }
+        if (cfg.albedo && material.albedoColor) {
+            material.albedoColor = new BABYLON.Color3(cfg.albedo[0], cfg.albedo[1], cfg.albedo[2]);
+        }
+        if (typeof material.metallic === "number" && typeof cfg.metallic === "number") {
+            material.metallic = cfg.metallic;
+        }
+        if (typeof material.roughness === "number" && typeof cfg.roughness === "number") {
+            material.roughness = cfg.roughness;
+        }
+        if (material.emissiveColor && (material.name === "RedLens" || material.name === "AmberLens" || material.name === "HeadlightLens" || material.name === "ReverseLens")) {
+            material.emissiveIntensity = material.name === "ReverseLens" ? 0.35 : 1.0;
+        }
+    }
+}
+
 export function createVehicleFleet({ scene, collisionWorld, terrain = null }) {
     const sharedInput = createInputState();
     const cementTruck = createVehicleController({ scene, collisionWorld, terrain, options: { input: sharedInput } });
+    loadCementTruckGlb(scene, cementTruck.mesh).catch((error) => {
+        console.warn("Cement truck GLB failed to load; keeping procedural mixer.", error);
+    });
     const pickups = MAFIA_TRUCKS.map((spec, index) => createVehicleController({
         scene,
         collisionWorld,
