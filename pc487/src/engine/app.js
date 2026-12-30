@@ -204,6 +204,18 @@ export function createPc487App({ canvas, havok = null }) {
         engine,
         scene,
         testControls: createTestControls(sceneState),
+        get playerCharacterId() {
+            return sceneState.playerController?.characterId ?? "danny";
+        },
+        get playerCharacters() {
+            return sceneState.playerController?.characters ?? [];
+        },
+        setPlayerCharacter(characterId) {
+            return switchPlayerCharacter(sceneState, characterId);
+        },
+        cyclePlayerCharacter() {
+            return cyclePlayerCharacter(sceneState);
+        },
         start,
         toggleDebugLayer,
         teleportToVehicle,
@@ -394,6 +406,10 @@ function createScene(engine, canvas, havok = null) {
     sceneState.traversalCourseController = createTraversalCourseController(sceneState);
     sceneState.cameraRegionController = createCameraRegionController(sceneState);
     sceneState.toggleFirstPerson = (next) => setFirstPersonView(sceneState, next);
+    sceneState.cyclePlayerCharacter = () => cyclePlayerCharacter(sceneState);
+    sceneState.playerController.ready?.then((result) => {
+        syncPlayerCharacterUi(sceneState, result?.id ?? sceneState.playerController.characterId);
+    });
     sceneState.gui2d = createGui2d(sceneState);
 
     return sceneState;
@@ -890,6 +906,64 @@ function createTestControls(sceneState) {
     };
 }
 
+function syncPlayerCharacterUi(sceneState, characterId, pending = false) {
+    const controller = sceneState?.playerController;
+    const entry = controller?.characters?.find((candidate) => candidate.id === characterId)
+        ?? controller?.characters?.[0]
+        ?? null;
+    const shortLabel = entry?.shortLabel ?? entry?.label ?? characterId ?? "Danny";
+    const fullLabel = entry?.label ?? shortLabel;
+    const button = document.querySelector("#player-toggle");
+    if (!button) {
+        return;
+    }
+    button.textContent = pending ? `PC: ${shortLabel}…` : `PC: ${shortLabel}`;
+    button.dataset.character = characterId ?? "";
+    button.title = `Switch player (P) — now ${fullLabel}`;
+    button.setAttribute("aria-label", `Switch player character, currently ${fullLabel}`);
+    if (!pending) {
+        button.disabled = false;
+    }
+}
+
+async function switchPlayerCharacter(sceneState, characterId) {
+    const controller = sceneState.playerController;
+    if (!controller) {
+        return null;
+    }
+    if (sceneState.cutsceneSystem?.active) {
+        updateInteractionPrompt("Can't switch characters during a cutscene", { holdMs: 1000 });
+        return controller.characterId;
+    }
+    const requested = controller.characters.find((entry) => entry.id === characterId) ?? null;
+    if (requested) {
+        syncPlayerCharacterUi(sceneState, requested.id, true);
+        const button = document.querySelector("#player-toggle");
+        if (button) {
+            button.disabled = true;
+        }
+    }
+    const result = await controller.setCharacter(characterId);
+    syncPlayerCharacterUi(sceneState, result.id, false);
+    updateInteractionPrompt(`Switched to ${result.label}`, { holdMs: 1300 });
+    return result.id;
+}
+
+function cyclePlayerCharacter(sceneState) {
+    const controller = sceneState.playerController;
+    if (!controller) {
+        return Promise.resolve(null);
+    }
+    const characters = controller.characters;
+    if (!characters.length) {
+        return Promise.resolve(controller.characterId);
+    }
+    const currentId = controller.pendingCharacterId ?? controller.characterId;
+    const currentIndex = characters.findIndex((entry) => entry.id === currentId);
+    const next = characters[(currentIndex + 1 + characters.length) % characters.length] ?? characters[0];
+    return switchPlayerCharacter(sceneState, next.id);
+}
+
 function updateInventoryHud(snapshot) {
     const inventorySlot = document.querySelector("#inventory-slot");
     const equippedSlot = document.querySelector("#equipped-slot");
@@ -1131,6 +1205,10 @@ function createInteractionController(sceneState) {
         }
         if (event.code === "KeyV") {
             sceneState.toggleFirstPerson?.();
+            return;
+        }
+        if (event.code === "KeyP") {
+            sceneState.cyclePlayerCharacter?.();
             return;
         }
         if (event.code !== "KeyE") {

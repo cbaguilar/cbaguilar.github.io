@@ -26,6 +26,64 @@ const DAMAGE_GRACE_SECONDS = 0.16;
 const CROUCH_SPEED = 5.6;
 const CROUCH_HEIGHT = 1.25;
 
+const PLAYER_CHARACTERS = [
+    {
+        id: "danny",
+        label: "Danny",
+        shortLabel: "Danny",
+        source: "danny_glb",
+        aliases: ["daniel"],
+        loader: loadDannyPlayerModel,
+    },
+    {
+        id: "cousin",
+        label: "Cousin Benjamin",
+        shortLabel: "Cousin",
+        source: "cousin_glb",
+        aliases: ["benjamin", "ben", "cousinbenjamin", "cousin_benjamin"],
+        loader: loadCousinPlayerModel,
+    },
+];
+
+export function getPlayerCharacters() {
+    return PLAYER_CHARACTERS.map(({ id, label, shortLabel }) => ({ id, label, shortLabel }));
+}
+
+function normalizePlayerCharacterId(value) {
+    const raw = String(value ?? "").trim().toLowerCase();
+    if (!raw) {
+        return null;
+    }
+    const entry = PLAYER_CHARACTERS.find((candidate) => (
+        candidate.id === raw
+        || candidate.label.toLowerCase() === raw
+        || candidate.shortLabel.toLowerCase() === raw
+        || candidate.aliases.includes(raw)
+    ));
+    return entry?.id ?? null;
+}
+
+function getInitialPlayerCharacterId() {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        return normalizePlayerCharacterId(params.get("player") ?? params.get("pc"));
+    } catch {
+        return null;
+    }
+}
+
+function persistPlayerCharacterInUrl(characterId) {
+    try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("player") !== characterId) {
+            url.searchParams.set("player", characterId);
+            window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+        }
+    } catch {
+        // URL persistence is a convenience; ignore in restricted environments.
+    }
+}
+
 export function createPlayerController({ scene, camera, collisionWorld, terrainWorld = null }) {
     const mesh = createPlayerMesh(scene, camera);
     const input = createInputState();
@@ -44,11 +102,92 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
 
     mesh.position.set(0, PLAYER_HALF_HEIGHT, 0);
     loadPlayerModel(scene, mesh);
-    loadDannyPlayerModel(scene, mesh).catch((error) => {
-        console.warn("Danny player GLB failed to load; trying cousin player.", error);
-        return loadCousinPlayerModel(scene, mesh).catch((fallbackError) => {
-            console.warn("Cousin player GLB failed to load; keeping procedural player.", fallbackError);
+
+    function resolveCharacterEntry(value) {
+        const id = normalizePlayerCharacterId(value);
+        return PLAYER_CHARACTERS.find((entry) => entry.id === id) ?? null;
+    }
+
+    let activeCharacterId = getInitialPlayerCharacterId() ?? PLAYER_CHARACTERS[0].id;
+    let targetCharacterId = activeCharacterId;
+    let characterSwitchChain = Promise.resolve();
+    mesh.metadata.characterId = activeCharacterId;
+
+    async function loadCharacterModel(requestedEntry, { initial = false } = {}) {
+        const ordered = [requestedEntry, ...PLAYER_CHARACTERS.filter((entry) => entry.id !== requestedEntry.id)];
+        let lastError = null;
+
+        for (const entry of ordered) {
+            const alreadyActive = !initial
+                && activeCharacterId === entry.id
+                && mesh.metadata.modelSource === entry.source;
+
+            if (alreadyActive) {
+                activeCharacterId = entry.id;
+                mesh.metadata.characterId = entry.id;
+                syncPlayerVisuals(mesh);
+                updatePlayerHandSocket(mesh);
+                return { id: entry.id, label: entry.label, loaded: false };
+            }
+
+            try {
+                const loaded = await entry.loader(scene, mesh);
+                if (!loaded) {
+                    throw new Error("Loader returned no model metadata.");
+                }
+                activeCharacterId = entry.id;
+                targetCharacterId = entry.id;
+                mesh.metadata.characterId = entry.id;
+                syncPlayerVisuals(mesh);
+                updatePlayerHandSocket(mesh);
+                return { id: entry.id, label: entry.label, loaded: true };
+            } catch (error) {
+                lastError = error;
+                if (entry === requestedEntry) {
+                    console.warn(`Player character "${entry.id}" failed to load; trying fallback.`, error);
+                }
+            }
+        }
+
+        if (lastError) {
+            console.warn("All player character models failed to load; keeping current player model.", lastError);
+        }
+        targetCharacterId = activeCharacterId;
+        return { id: activeCharacterId, label: resolveCharacterEntry(activeCharacterId)?.label ?? activeCharacterId, loaded: false };
+    }
+
+    function enqueueCharacterChange(task) {
+        const run = characterSwitchChain.then(task, task);
+        characterSwitchChain = run.catch(() => {});
+        return run;
+    }
+
+    function setCharacter(characterId) {
+        const entry = resolveCharacterEntry(characterId);
+        if (!entry) {
+            return Promise.resolve({ id: activeCharacterId, label: resolveCharacterEntry(activeCharacterId)?.label ?? activeCharacterId, loaded: false });
+        }
+        targetCharacterId = entry.id;
+        return enqueueCharacterChange(async () => {
+            // Use the latest requested character so rapid clicks settle on the final selection.
+            const latest = resolveCharacterEntry(targetCharacterId) ?? entry;
+            const result = await loadCharacterModel(latest);
+            persistPlayerCharacterInUrl(result.id);
+            return result;
         });
+    }
+
+    function cycleCharacter() {
+        const currentId = targetCharacterId ?? activeCharacterId;
+        const currentIndex = PLAYER_CHARACTERS.findIndex((entry) => entry.id === currentId);
+        const next = PLAYER_CHARACTERS[(currentIndex + 1 + PLAYER_CHARACTERS.length) % PLAYER_CHARACTERS.length]
+            ?? PLAYER_CHARACTERS[0];
+        return setCharacter(next.id);
+    }
+
+    const ready = enqueueCharacterChange(() => loadCharacterModel(resolveCharacterEntry(activeCharacterId) ?? PLAYER_CHARACTERS[0], { initial: true }));
+    ready.catch((error) => {
+        console.warn("Initial player character load failed; keeping procedural player.", error);
     });
 
     const socketObserver = scene.onAfterRenderObservable.add(() => {
@@ -67,6 +206,18 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
 
     return {
         mesh,
+        ready,
+        get characterId() {
+            return activeCharacterId;
+        },
+        get pendingCharacterId() {
+            return targetCharacterId;
+        },
+        get characters() {
+            return getPlayerCharacters();
+        },
+        setCharacter,
+        cycleCharacter,
         get active() {
             return active;
         },

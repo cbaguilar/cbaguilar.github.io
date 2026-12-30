@@ -5,6 +5,7 @@ const debugToggle = document.getElementById("debug-toggle");
 const debugTeleport = document.getElementById("debug-teleport");
 const debugNoclip = document.getElementById("debug-noclip");
 const viewToggle = document.getElementById("view-toggle");
+const playerToggle = document.getElementById("player-toggle");
 const mobileView = document.getElementById("mobile-view");
 const mobileTeleport = document.getElementById("mobile-teleport");
 
@@ -91,6 +92,10 @@ async function boot() {
     debugNoclip?.addEventListener("click", () => {
         const enabled = app.toggleNoclip();
         debugNoclip.setAttribute("aria-pressed", String(enabled));
+    });
+
+    playerToggle?.addEventListener("click", () => {
+        app.cyclePlayerCharacter();
     });
 
     window.addEventListener("beforeunload", () => {
