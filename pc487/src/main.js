@@ -98,6 +98,15 @@ async function boot() {
         app.cyclePlayerCharacter();
     });
 
+    function toggleFirstPersonFromButton(event) {
+        event?.preventDefault();
+        event?.stopPropagation();
+        app.toggleFirstPerson();
+    }
+
+    viewToggle?.addEventListener("click", toggleFirstPersonFromButton);
+    mobileView?.addEventListener("click", toggleFirstPersonFromButton);
+
     window.addEventListener("beforeunload", () => {
         app.dispose();
     });
