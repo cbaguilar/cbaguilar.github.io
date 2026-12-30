@@ -18,8 +18,8 @@
   },
   "meshes": {
     "Tim_Character": {
-      "tris_before": 111264,
-      "tris_after": 25399,
+      "tris_before": 109444,
+      "tris_after": 25397,
       "materials": 1,
       "groups": {
         "Body": {
@@ -27,8 +27,8 @@
           "tris_after": 8200
         },
         "Clothes": {
-          "tris_before": 38996,
-          "tris_after": 10800
+          "tris_before": 37176,
+          "tris_after": 10798
         },
         "Headwear": {
           "tris_before": 27072,
@@ -43,7 +43,7 @@
       "prop": "compact pistol, hidden in gameplay / weighted to handR"
     }
   },
-  "total_tris": 26287,
+  "total_tris": 26285,
   "bones": [
     "hips",
     "spine",
@@ -78,7 +78,7 @@
   },
   "weight_stats": {
     "Tim_Character": {
-      "verts": 13247,
+      "verts": 13238,
       "bad_groups": [],
       "unweighted": 0,
       "non_normalized": 0,
@@ -98,8 +98,8 @@
     "hair_move_m": 0.05
   },
   "glb": {
-    "file_bytes": 902324,
-    "bytes_mb": 0.861,
+    "file_bytes": 901844,
+    "bytes_mb": 0.86,
     "nodes": 20,
     "node_names": [
       "head",
@@ -165,7 +165,7 @@
           "WEIGHTS_0"
         ],
         "material": 0,
-        "tris": 25397,
+        "tris": 25395,
         "has_color0": true
       },
       {
@@ -185,7 +185,7 @@
     "animations": 0,
     "textures": 0,
     "images": 0,
-    "total_tris": 26285
+    "total_tris": 26283
   },
   "notes": [
     "Added to pc487/src/engine/player.js PLAYER_CHARACTERS via timPlayerModel.js; Christian stays the default/primary player, Tim is selectable with the PC: button / P key or ?player=tim.",
@@ -197,18 +197,19 @@
     "environment": "Firefox Wayland kiosk (port 9222), 1280x800, live http://127.0.0.1:5173/pc487/",
     "default_spawn": "Christian remains the default on /pc487/; roster order is Christian -> Tim -> Danny -> Benji; ?player=tim (aliases timothy/timmy) spawns Tim directly.",
     "kiosk_fps_idle": {
-      "tim_steady": 60.25,
-      "tim_first_instrumented_sample": 59.15,
-      "christian": 60.44,
-      "danny": 60.14,
-      "benji": 60.06
+      "tim_steady": 58.61,
+      "tim_first_instrumented_sample": 58.99,
+      "christian": 59.09,
+      "danny": 60.18,
+      "benji": 59.38,
+      "note": "final-build kiosk run; Tim steady-state measured 58.6-60.3 fps across runs, matching the other PCs (~59-60 fps)"
     },
     "draw_calls_per_frame_same_view": {
       "tim_steady": 35,
-      "christian": 36,
-      "danny": 35,
+      "christian": 35,
+      "danny": 35.2,
       "benji": 35,
-      "note": "35 steady-state draw calls for Tim at the same idle view as Danny/Benji; the first loaded sample showed 47 while the page/world was still warming up, then settled to 35."
+      "note": "35 steady-state draw calls for Tim at the same idle view as the other PCs; the initial Tim load sample averaged 43.9 (39-47) while the page/world was still warming up, then settled to 35."
     },
     "normal_load_console": {
       "errors": 0,

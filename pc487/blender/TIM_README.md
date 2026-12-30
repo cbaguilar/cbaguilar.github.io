@@ -39,17 +39,20 @@ order and finally keeps the procedural humanoid. Tim is wired through
     ringer-tee V insert at the open neckline;
   - black everyday backpack (worn, not a hidden prop): rounded main body, lid, padded top grab
     handle, raised front zip pocket with zip line/pull and grey patch, side bottle pocket + band,
-    main zip seam, padded shoulder straps lying flat over the shoulder crest and hugging the chest,
-    darker webbing strips, plastic strap sliders and a small metal carabiner on the left strap;
+    main zip seam, padded shoulder straps built as **full closed loops** (pack top → over the shoulder
+    crest → down the chest → around the side under the arm → back into the lower pack) with
+    continuous darker webbing strips, plastic strap sliders and a small metal carabiner on the left strap;
   - light stone-grey casual shorts with side pocket slashes, side seams, turned hems and low-profile
     side pockets;
   - heather-grey crew socks with two olive stripes and dark olive/charcoal trail sneakers with tan
     midsoles, gum outsoles, mesh/suede panels, laces and heel tabs;
   - thin silver necklace cord at the open collar.
-- **Arms (requested iteration):** after the first game views, the backpack shoulder straps were
-  reshaped so they no longer arc off the shoulders like loops, and the bare arms were simplified to
-  one clean, smoothly tapering mesh from inside the rolled sleeve to the wrist (no alternating
-  bicep/forearm rings or toy-like joints). The rolled cuff is a soft folded band with a thin seam.
+- **Strap + arm iterations (live-game feedback):** the backpack shoulder straps are true closed
+  loops — pack top → over the shoulder crest → down the chest → around the side under the arm → back
+  into the lower pack — with continuous webbing, adjuster sliders and a carabiner, so there are no
+  cut-off strap ends. The bare arms are one clean, smoothly tapering mesh per side from inside the
+  rolled sleeve to the wrist (no alternating bicep/forearm rings or toy-like joints). The rolled cuff
+  is a soft folded band with a thin seam.
 - **Studio:** warm limestone plaster, slate-blue arch with cream inner arch, mountain-ridge and sun
   line art (a nod to his hiking photos), oak floor, woven oval rug, potted rubber plant, oak side
   table with stacked books and a small vintage camera. Soft warm key / cool fill / warm rim area
@@ -122,7 +125,7 @@ Armature: `TimPlayerRig` — **17 bones**, exact PC487 names:
   bare legs → `thigh`↔`shin` blend around the knee, small `foot` blend at the ankle; socks → `shin`/
   `foot` blend; trail shoes → `foot`; hidden pistol prop → `handR`.
 - Final check:
-  - `Tim_Character`: 13,247 verts, 0 unweighted, 0 non-normalized, 0 bad groups, max 3 influences.
+  - `Tim_Character`: 13,238 verts, 0 unweighted, 0 non-normalized, 0 bad groups, max 3 influences.
   - `Tim_Pistol`: 470 verts, 0 unweighted, 0 non-normalized, 0 bad groups, max 1 influence.
 - Deform test (pose, evaluate mesh, reset): `handR` forearm bend moves hand 0.219 m; `thighL` lift
   moves left shoe 0.514 m; `head` turn moves hair 0.050 m. The game-blend A-pose and bent-limb
@@ -137,16 +140,16 @@ armature**:
 
 | Mesh | Contents | Source tris | Final tris (blend) | GLB tris | Materials |
 | --- | --- | ---: | ---: | ---: | --- |
-| `Tim_Character` | body + face + hair + glasses + shirt + backpack + shorts + socks + trail shoes | 111,264 | **25,399** | **25,397** | 1 (`Tim_VertexColor`, COLOR_0) |
+| `Tim_Character` | body + face + hair + glasses + shirt + backpack + shorts + socks + trail shoes | 109,444 | **25,397** | **25,395** | 1 (`Tim_VertexColor`, COLOR_0) |
 | `Tim_Pistol` | hideable compact pistol prop, skinned 100% to `handR` | 1,724 | **888** | **888** | 1 (`Tim_PistolMaterial`, COLOR_0) |
-| **Total** | 2 meshes, 2 primitives, 2 materials, 1 skin, 17 joints | 112,988 | **26,287** | **26,285** | — |
+| **Total** | 2 meshes, 2 primitives, 2 materials, 1 skin, 17 joints | 111,168 | **26,285** | **26,283** | — |
 
 - Group budgets before final join: Body 8,200 tris (head, arms, hands, legs, neck, ears), Clothes
   10,800 (glasses, shirt, backpack, shorts, socks, trail shoes), Headwear 6,400 (hair shell, locks,
   bangs, curls, brows, sideburns), Prop 900. Protected floors keep glasses, eyes, nostrils, lips,
   hair shell/chunks/bangs, backpack straps/zip/pocket, cuffs, sneaker parts and weights intact;
   remaining geometry receives the remaining ratio and groups are trimmed only on overshoot. Final
-  blend groups: Body 8,200 / Clothes 10,800 / Headwear 6,399.
+  blend groups: Body 8,200 / Clothes 10,798 / Headwear 6,399.
 - Character material: `Tim_VertexColor` — Vertex Color node (`Col`) → Base Color, metallic 0.0,
   roughness 0.80, opaque, no textures. Prop material: `Tim_PistolMaterial` — metallic 0.22,
   roughness 0.46. `active_color_name` / `active_color_index` / `render_color_index` point at `Col`;
@@ -159,8 +162,8 @@ armature**:
   - **20 nodes** (17 joint nodes + armature + Character + Pistol), **2 meshes**, **2 primitives**
     (one each), **2 materials**, **1 skin with 17 joints**, **0 animations**, **0 textures/images**;
   - attributes on both primitives: `POSITION`, `NORMAL`, `COLOR_0`, `JOINTS_0`, `WEIGHTS_0` (no
-    `TEXCOORD_0`); tri counts 25,397 + 888 = **26,285**;
-  - file size **902,324 bytes = 0.861 MB** (< 1.5 MB).
+    `TEXCOORD_0`); tri counts 25,395 + 888 = **26,283**;
+  - file size **901,844 bytes = 0.860 MB** (< 1.5 MB).
 - `tim_game_apose.png` and `tim_game_pose.png` are rendered at 460×575 / 8 samples from the
   consolidated scene after `tim_player_game.blend` is saved; they show the baked vertex colors,
   decimated silhouette, and a deliberately extreme bent-arm / lifted-knee / twisted-torso /
@@ -215,10 +218,11 @@ armature**:
    enlarged, sleeve length/puffs and shorts width tuned, neckline simplified, and the face widened
    and shortened further.
 4. Preview 5/6: tuned the hair into chunkier elongated overlapping locks with a wavy shell and
-   removed antenna-like wisps; then, from live-game feedback, fixed the backpack shoulder straps so
-   they lie over the shoulder crest and hug the chest (no floating loops), replaced the double ring
-   cuffs with a folded sleeve band, and simplified the bare arms from a bumpy variable-radius mesh
-   into one clean, smoothly tapering mesh from sleeve to wrist (no toy-like joint rings).
+   removed antenna-like wisps; then, from live-game feedback, replaced the double ring cuffs with a
+   folded sleeve band and simplified the bare arms from a bumpy variable-radius mesh into one clean,
+   smoothly tapering mesh from sleeve to wrist (no toy-like joint rings). The backpack shoulder straps
+   were then rebuilt as full closed loops: pack top → shoulder crest → chest → side under the arm →
+   lower pack body, with continuous webbing and no cut-off ends.
 5. Final renders at 760×950 / 18 samples were produced only after these passes; the high-res blend is
    saved in A-pose (identity pose matrices, 17-bone rig, studio/camera/4 lights, pistol prop hidden).
 
@@ -241,7 +245,7 @@ armature**:
 - Death/respawn: lethal damage triggers the `WASTED / Respawning…` overlay (`health = 0`,
   `inDeath = true`, shell class `is-wasted`); after 3.4 s respawn: proxy `[0,1,0]`, rotation 0,
   `health = 100`, `crouching = false`, root enabled, prop disabled, source still `tim_glb`, same
-  13,702-vert (GLB) character intact.
+  13,693-vert (GLB) character intact.
 - Vehicle: `teleportToVehicle` → `E` enter (root + proxy disabled, `playerActive = false`, shell
   `is-driving`, camera target `vehicleProxy`) → `E` exit (root + proxy enabled, `playerActive = true`,
   shell cleared, player placed beside the truck, camera target `playerProxy`).
@@ -249,11 +253,12 @@ armature**:
   guns survive switching.
 - Fallback (Playwright Chromium route interception): corrupt `tim_player.glb` on `?player=tim` →
   loader warning → automatic fallback to `christian_glb` (17 bones, enabled, correct roster).
-- Performance (kiosk, idle at spawn): **Tim 60.25 fps** steady (first instrumented load sample 59.15),
-  **Christian 60.44 fps**, **Danny 60.14 fps**, **Benji 60.06 fps**. Per-frame WebGL draw calls at
-  the same idle view: **35** for Tim steady state, 36 for Christian, 35 for Danny, 35 for Benji — no
-  character-attributable draw-call growth. The very first Tim sample showed 47 while the page/world
-  was still warming up, then settled to 35.
+- Performance (kiosk, idle at spawn, final build): **Tim 58.61 fps** steady (first instrumented load
+  sample 58.99; Tim measured 58.6–60.3 fps across runs), **Christian 59.09 fps**, **Danny 60.18 fps**,
+  **Benji 59.38 fps**. Per-frame WebGL draw calls at the same idle view: **35** for Tim steady state,
+  35 for Christian, 35.2 avg for Danny (35–36), 35 for Benji — no character-attributable draw-call
+  growth. The initial Tim load sample averaged 43.9 (39–47) while the page/world was still warming
+  up, then settled to 35.
 
 Gameplay screenshots from these sessions are in `pc487/blender/renders/tim/gameplay/`
 (`idle_spawn_front.png`, `idle_back_backpack.png`, `aim_pistol.png`, `crouch.png`, `jump.png`,

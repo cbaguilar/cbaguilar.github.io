@@ -1689,29 +1689,55 @@ make_closed_ring("BackpackMainZip",
                  [Vector((math.cos(a) * 0.1320, 0.158 + math.sin(a) * 0.0700, 1.422 + 0.012 * math.cos(a * 2)))
                   for a in [2 * math.pi * k / 36 for k in range(36)]],
                  0.0028, M["pack_trim"], sides=6)
-# padded shoulder straps: anchored to the pack, lying over the shoulder crest and hugging the chest
+# padded shoulder straps as FULL CLOSED LOOPS:
+# pack top -> over the shoulder crest -> down the chest -> around the side under the arm -> back into the lower pack
 for tag, side in (("L", 1.0), ("R", -1.0)):
     def chest_pt(x_abs, z, offset):
         x = side * x_abs
-        return (x, shirt_front_y(x, z) - offset, z)
-    pts = [(side * 0.068, 0.134, 1.458),          # pack lid anchor
-           (side * 0.080, 0.074, 1.474),          # sloping over the trapezius
-           (side * 0.088, 0.040, 1.484),          # shoulder crest (back)
-           (side * 0.092, 0.006, 1.484),          # shoulder crest (top/front)
-           chest_pt(0.098, 1.452, 0.010),         # front shoulder / upper chest
-           chest_pt(0.104, 1.405, 0.010),
-           chest_pt(0.111, 1.345, 0.010),
-           chest_pt(0.118, 1.275, 0.010),
-           chest_pt(0.126, 1.205, 0.009)]
-    make_sweep(f"BackpackStrap{tag}", pts,
-               [0.0130, 0.0140, 0.0148, 0.0148, 0.0142, 0.0138, 0.0135, 0.0128, 0.0105],
-               M["pack"], sides=14, samples_per_seg=6)
-    # darker webbing strip on the visible chest section, slightly proud of the strap surface
-    web_pts = []
-    for (px, py, pz) in pts[4:]:
-        web_pts.append((px, py - 0.0112, pz))
-    make_sweep(f"BackpackStrapWeb{tag}", web_pts, [0.0046, 0.0052, 0.0052, 0.0050, 0.0042],
-               M["pack_dark"], sides=7, samples_per_seg=5)
+        return Vector((x, shirt_front_y(x, z) - offset, z))
+
+    loop = [
+        Vector((side * 0.060, 0.150, 1.480)),          # top pack anchor (inside lid)
+        Vector((side * 0.078, 0.094, 1.482)),          # sloping over the trapezius
+        Vector((side * 0.087, 0.047, 1.486)),          # shoulder crest (back)
+        Vector((side * 0.091, 0.007, 1.486)),          # shoulder crest (front)
+        chest_pt(0.098, 1.452, 0.010),                 # front shoulder / upper chest
+        chest_pt(0.104, 1.405, 0.010),
+        chest_pt(0.111, 1.345, 0.010),
+        chest_pt(0.118, 1.275, 0.010),
+        chest_pt(0.127, 1.210, 0.009),
+        chest_pt(0.147, 1.170, 0.0075),                # lower chest curving toward the ribs
+        Vector((side * 0.177, -0.012, 1.142)),         # side of the ribcage
+        Vector((side * 0.188, 0.012, 1.128)),          # outer side, under the arm
+        Vector((side * 0.178, 0.062, 1.122)),          # wrapping behind toward the pack
+        Vector((side * 0.150, 0.108, 1.128)),          # lower pack side anchor
+        Vector((side * 0.132, 0.158, 1.145)),          # enters the full pack body
+        Vector((side * 0.118, 0.175, 1.250)),          # hidden return path inside the pack
+        Vector((side * 0.100, 0.168, 1.380)),
+        Vector((side * 0.080, 0.156, 1.450)),
+    ]
+    make_closed_ring(f"BackpackStrap{tag}", loop, 0.0136, M["pack"], sides=14, char=True)
+    # continuous darker webbing strip riding on the outer surface of the loop
+    web = []
+    for idx, p in enumerate(loop):
+        x, y, z = p.x, p.y, p.z
+        if idx in (1, 2, 3):          # shoulder crest: ride on top
+            z += 0.0112
+        elif idx in (4, 5, 6, 7, 8):  # chest: ride on the front surface
+            y -= 0.0112
+        elif idx == 0:                # top anchor
+            z += 0.0105
+        elif idx == 9:                # lower chest / side transition
+            y -= 0.0080
+            x += side * 0.0055
+        elif idx in (10, 11):         # ribcage side
+            x += side * 0.0110
+        elif idx == 12:               # wrap toward the pack
+            x += side * 0.0075
+            y += 0.0060
+        # idx 13..17 are inside the pack body (hidden), no offset needed
+        web.append(Vector((x, y, z)))
+    make_closed_ring(f"BackpackStrapWeb{tag}", web, 0.0048, M["pack_dark"], sides=7, char=True)
     # small plastic adjuster slider on each chest strap
     bx, bz = side * 0.1135, 1.345
     by = shirt_front_y(bx, bz) - 0.0245
@@ -2984,9 +3010,10 @@ def export_character_glb():
         "qa": {
             "environment": "Firefox Wayland kiosk (port 9222), 1280x800, live http://127.0.0.1:5173/pc487/",
             "default_spawn": "Christian remains the default on /pc487/; roster order is Christian -> Tim -> Danny -> Benji; ?player=tim (aliases timothy/timmy) spawns Tim directly.",
-            "kiosk_fps_idle": {"tim_steady": 60.25, "tim_first_instrumented_sample": 59.15, "christian": 60.44, "danny": 60.14, "benji": 60.06},
-            "draw_calls_per_frame_same_view": {"tim_steady": 35, "christian": 36, "danny": 35, "benji": 35,
-                                                "note": "35 steady-state draw calls for Tim at the same idle view as Danny/Benji; the first loaded sample showed 47 while the page/world was still warming up, then settled to 35."},
+            "kiosk_fps_idle": {"tim_steady": 58.61, "tim_first_instrumented_sample": 58.99, "christian": 59.09, "danny": 60.18, "benji": 59.38,
+                                "note": "final-build kiosk run; Tim steady-state measured 58.6-60.3 fps across runs, matching the other PCs (~59-60 fps)"},
+            "draw_calls_per_frame_same_view": {"tim_steady": 35, "christian": 35, "danny": 35.2, "benji": 35,
+                                                "note": "35 steady-state draw calls for Tim at the same idle view as the other PCs; the initial Tim load sample averaged 43.9 (39-47) while the page/world was still warming up, then settled to 35."},
             "normal_load_console": {"errors": 0, "warnings": 0},
             "fallback_test": "corrupt tim_player.glb on ?player=tim -> loader warning, automatic fallback to christian_glb (17 bones, enabled)",
             "verified_states": ["spawn as Tim via ?player=tim at ~1.97 m, soles on ground", "idle front/back/side", "pistol idle hangs down + aim + fire (shotsFired +1)",
