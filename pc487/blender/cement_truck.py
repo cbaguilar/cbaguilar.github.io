@@ -586,16 +586,29 @@ for side in (-1, 1):
              0.053, M["grey_ink"], extrude=0.0015)
 
 # Mirrors
+DRIVER_EYE = Vector((1.58, 0.55, 2.36))
+
+def aim_mirror(center, reflected_direction):
+    """Orient a mirror box (local +X = mirror normal) so the driver eye at DRIVER_EYE
+    sees the requested reflected world direction."""
+    incoming = (center - DRIVER_EYE).normalized()
+    reflected = Vector(reflected_direction).normalized()
+    normal = (incoming - reflected).normalized()
+    rot = Vector((1, 0, 0)).rotation_difference(normal).to_euler()
+    return normal, rot
+
 for side in (-1, 1):
+    glass_center = Vector((2.428, side * 1.62, 2.46))
+    normal, mirror_rot = aim_mirror(glass_center, Vector((-1.0, side * 0.26, -0.035)))
+    head_center = glass_center + normal * 0.036
     make_tube("MirrorArmTop", (2.46, side * 1.17, 2.68), (2.48, side * 1.56, 2.58), 0.022, M["chrome"], 10)
     make_tube("MirrorArmBottom", (2.46, side * 1.17, 2.22), (2.48, side * 1.56, 2.40), 0.022, M["chrome"], 10)
-    make_box("MirrorHead", (2.47, side * 1.62, 2.46), (0.075, 0.17, 0.44), M["plastic"], bevel=0.03)
-    make_box("MirrorGlass", (2.428, side * 1.62, 2.46), (0.06, 0.15, 0.38), M["mirror"], bevel=0.03)
+    make_box("MirrorHead", head_center, (0.075, 0.22, 0.48), M["plastic"], bevel=0.03, rot=mirror_rot)
+    make_box("MirrorGlass", glass_center, (0.06, 0.20, 0.42), M["mirror"], bevel=0.03, rot=mirror_rot)
     make_tube("MirrorSmallStem", (2.5, side * 1.22, 2.16), (2.53, side * 1.43, 2.08), 0.018, M["chrome"], 8)
     make_tube("MirrorSmallHead", (2.54, side * 1.45, 2.07), (2.55, side * 1.45, 2.07), 0.085, M["chrome"], 16)
 
 # ------------------------------------------------------------------ cab interior
-DRIVER_EYE = Vector((1.58, 0.55, 2.36))
 STEER_CENTER = Vector((2.02, 0.55, 2.08))
 STEER_COLUMN_END = Vector((2.30, 0.55, 1.99))
 STEER_AXIS = (STEER_COLUMN_END - STEER_CENTER).normalized()
@@ -618,9 +631,12 @@ for side in (-1, 1):
     make_cylinder("InteriorWindowCrank", (1.80, side * 1.05, 1.70), 0.038, 0.028, M["black_decal"], axis="Y", segments=16, bevel=0.008)
     make_box("InteriorBeltLine", (1.93, side * 1.065, 2.04), (1.20, 0.025, 0.03), M["black_decal"], bevel=0.006)
 # rear-view mirror + interior sun visors
+interior_mirror_center = Vector((2.357, 0.36, 2.66))
+int_mirror_normal, int_mirror_rot = aim_mirror(interior_mirror_center, Vector((-1.0, 0.02, -0.045)))
+interior_mirror_head = interior_mirror_center + int_mirror_normal * 0.02
 make_tube("InteriorMirrorStem", (2.40, 0.36, 2.70), (2.46, 0.36, 2.78), 0.012, M["plastic"], 8)
-make_box("InteriorMirror", (2.38, 0.36, 2.66), (0.04, 0.30, 0.09), M["plastic"], bevel=0.025)
-make_box("InteriorMirrorGlass", (2.357, 0.36, 2.66), (0.008, 0.25, 0.062), M["mirror"], bevel=0.01)
+make_box("InteriorMirror", interior_mirror_head, (0.04, 0.30, 0.09), M["plastic"], bevel=0.025, rot=int_mirror_rot)
+make_box("InteriorMirrorGlass", interior_mirror_center, (0.008, 0.25, 0.062), M["mirror"], bevel=0.01, rot=int_mirror_rot)
 for side in (-1, 1):
     make_box("InteriorSunVisor", (2.36, side * 0.53, 2.70), (0.20, 0.54, 0.04), M["cab_interior"], bevel=0.02, rot=(0, math.radians(-16), 0))
     make_box("InteriorVisorClip", (2.45, side * 0.53, 2.78), (0.04, 0.08, 0.035), M["cab_dark"], bevel=0.008)

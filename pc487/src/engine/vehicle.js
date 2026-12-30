@@ -1345,9 +1345,9 @@ async function loadCementTruckGlb(scene, root) {
     let mirrorProbe = null;
     if (mirrorMaterial && typeof BABYLON.ReflectionProbe === "function") {
         try {
-            const probe = new BABYLON.ReflectionProbe("CementTruckMirrorProbe", 128, scene);
+            const probe = new BABYLON.ReflectionProbe("CementTruckMirrorProbe", 256, scene);
             if (probe.cubeTexture) {
-                probe.cubeTexture.refreshRate = 8;
+                probe.cubeTexture.refreshRate = 10;
                 const renderMeshes = scene.meshes.filter((mesh) => (
                     mesh !== root
                     && !(mesh.isDescendantOf && mesh.isDescendantOf(root))
@@ -1367,7 +1367,7 @@ async function loadCementTruckGlb(scene, root) {
                 }
             }
             if (probe.refreshRate !== undefined) {
-                probe.refreshRate = 8;
+                probe.refreshRate = 10;
             }
             mirrorMaterial.reflectionTexture = probe.cubeTexture;
             if (mirrorMaterial.albedoColor) {

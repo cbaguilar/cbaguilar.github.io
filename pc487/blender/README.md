@@ -12,8 +12,9 @@ center stack, vents, radio/climate controls, instrument binnacle with lit gauges
 steering column and separate `SteeringWheel*` mesh (animated with steering input in game), pedals,
 door cards/armrests/window cranks, floor mat, headliner, sun visors and a functional rear-view
 mirror. The exterior mirror panes and interior rear-view mirror use a dedicated `TruckMirrorGlass`
-material (exported as `Body_TruckMirrorGlass`), which `vehicle.js` drives with a live low-resolution
-reflection probe anchored at the driver eye so the mirrors reflect the surrounding world. The
+material (exported as `Body_TruckMirrorGlass`), aimed with `aim_mirror()` so the driver's sight line
+reflects the road/scenery behind the truck. In game, `vehicle.js` drives them with a live reflection
+probe anchored at the driver eye so the rear is visible from the driver's seat. The
 windshield and side windows use semi-transparent tinted glass so the interior reads from outside
 and the road is visible from the cockpit.
 
@@ -71,6 +72,6 @@ This writes:
 pivots plus a tilted drum-spin pivot in vehicle-local space. It also reads the exported
 `DriverEyeAnchor` and `SteeringWheelPivot` nodes: the driver anchor drives the cockpit camera and the
 steering wheel pivot is rotated from `movement.steeringAngle` each frame. `TintedGlass` is tuned in
-Babylon as alpha-blended see-through glass, and `TruckMirrorGlass` receives a 128px `ReflectionProbe`
-cube map refreshed every 8 frames with the truck meshes excluded from the probe render list. If the
+Babylon as alpha-blended see-through glass, and `TruckMirrorGlass` receives a 256px `ReflectionProbe`
+cube map refreshed every 10 frames with the truck meshes excluded from the probe render list. If the
 GLB is missing or fails to load, the procedural mixer remains as fallback.
