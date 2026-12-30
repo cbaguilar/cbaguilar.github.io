@@ -695,6 +695,43 @@ export function createEquippedRockMesh(scene) {
     return rock;
 }
 
+export function createViewmodelFistMesh(scene) {
+    const root = new BABYLON.TransformNode("viewmodelFist", scene);
+    const sleeveMat = makeMaterial(scene, "viewmodelFistSleeve", 0.12, 0.14, 0.16);
+    const skinMat = makeMaterial(scene, "viewmodelFistSkin", 0.58, 0.4, 0.29);
+    const knuckleMat = makeMaterial(scene, "viewmodelFistKnuckle", 0.64, 0.45, 0.32);
+    for (const mat of [sleeveMat, skinMat, knuckleMat]) {
+        mat.emissiveColor = mat.diffuseColor.scale(0.18);
+    }
+
+    const arm = BABYLON.MeshBuilder.CreateBox("viewmodelFistArm", { width: 0.17, height: 0.17, depth: 0.46 }, scene);
+    arm.parent = root;
+    arm.position.set(-0.02, -0.13, 0.02);
+    arm.rotation.set(0.1, -0.04, 0.06);
+    arm.material = sleeveMat;
+
+    const palm = BABYLON.MeshBuilder.CreateSphere("viewmodelFistPalm", { diameter: 0.26, segments: 10 }, scene);
+    palm.parent = root;
+    palm.position.set(0.02, -0.075, 0.28);
+    palm.scaling.set(1.05, 0.9, 1.1);
+    palm.material = skinMat;
+
+    const knuckles = BABYLON.MeshBuilder.CreateBox("viewmodelFistKnuckles", { width: 0.215, height: 0.125, depth: 0.16 }, scene);
+    knuckles.parent = root;
+    knuckles.position.set(0.025, -0.045, 0.4);
+    knuckles.rotation.x = 0.12;
+    knuckles.material = knuckleMat;
+
+    const thumb = BABYLON.MeshBuilder.CreateSphere("viewmodelFistThumb", { diameter: 0.11, segments: 8 }, scene);
+    thumb.parent = root;
+    thumb.position.set(-0.085, -0.04, 0.27);
+    thumb.scaling.set(1.2, 0.85, 1.3);
+    thumb.material = skinMat;
+    root.scaling.setAll(0.48);
+
+    return root;
+}
+
 function addBox(scene, parent, name, size, position, material) {
     const mesh = BABYLON.MeshBuilder.CreateBox(name, size, scene);
     mesh.parent = parent;

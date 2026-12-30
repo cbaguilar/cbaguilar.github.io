@@ -16,6 +16,10 @@ const ROCK_CONE_DOT = 0.9;
 const MELEE_CONE_DOT = 0.56;
 const PISTOL_AIM_ASSIST_RADIUS = 1.15;
 const ROCK_AIM_ASSIST_RADIUS = 1.85;
+const PUNCH_DAMAGE = 14;
+const PUNCH_RANGE = 2.35;
+const PUNCH_COOLDOWN_SECONDS = 0.36;
+const PUNCH_CONE_DOT = 0.35;
 
 export function createCombatSystem({ scene, playerController, vehicleController, itemSystem, npcSystem, audioSystem, onPromptChange, collisionWorld = null, terrain = null }) {
     const input = createInputState(scene.getEngine().getRenderingCanvas());
@@ -66,9 +70,10 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
     const aiming = Boolean(input.aiming && playerController.active && playerController.controlsEnabled);
     setAiming(aiming);
 
+    const activeWeapon = getActiveWeapon(itemSystem);
     if (aiming) {
-        const weapon = getActiveWeapon(itemSystem);
-        state.aimLock = getAimLockTarget({ scene, npcSystem, weapon, currentLock: state.aimLock, collisionWorld, terrain });
+        const aimWeapon = activeWeapon ?? { range: PUNCH_RANGE + 2.4, kind: "melee" };
+        state.aimLock = getAimLockTarget({ scene, npcSystem, weapon: aimWeapon, currentLock: state.aimLock, collisionWorld, terrain });
         if (state.aimLock && !state.aimLock.npc.defeated) {
             state.aimLock.point = state.aimLock.npc.proxy.position.add(
                 new BABYLON.Vector3(0, state.aimLock.npc.targetYOffset, 0),
@@ -106,10 +111,28 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
         return;
     }
 
-    const weapon = getActiveWeapon(itemSystem);
+    const weapon = activeWeapon;
 
     if (!weapon) {
-        showCombatMessage(onPromptChange, state, "Find a stick or rock first");
+        if (!playerController.active) {
+            showCombatMessage(onPromptChange, state, "Find a stick or rock first");
+            return;
+        }
+        if (state.cooldown > 0) {
+            return;
+        }
+        performPunch({
+            scene,
+            playerController,
+            npcSystem,
+            audioSystem,
+            state,
+            onPromptChange,
+            aiming,
+            shootRequest,
+            collisionWorld,
+            terrain,
+        });
         return;
     }
 
@@ -205,6 +228,70 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
     }
 
     showCombatMessage(onPromptChange, state, result.defeated ? "NPC down" : `Hit NPC (${result.health} HP)`);
+}
+
+function performPunch({ scene, playerController, npcSystem, audioSystem, state, onPromptChange, aiming, shootRequest, collisionWorld = null, terrain = null }) {
+    state.cooldown = PUNCH_COOLDOWN_SECONDS;
+    const mesh = playerController.mesh;
+    const firstPerson = Boolean(playerController.firstPerson);
+
+    let aimPoint = null;
+    if (aiming) {
+        if (state.aimLock?.point && state.aimLock.npc && !state.aimLock.npc.defeated) {
+            aimPoint = state.aimLock.point.clone();
+        } else if (!firstPerson) {
+            aimPoint = getCenterAimPoint(scene);
+        }
+    } else if (!firstPerson && shootRequest.pointer) {
+        aimPoint = getGroundAimPoint(scene, shootRequest.pointer.x, shootRequest.pointer.y);
+    }
+
+    if (aimPoint) {
+        playerController.facePoint(aimPoint);
+    }
+
+    let direction = getForward(mesh);
+    if (aimPoint && !firstPerson) {
+        const dx = aimPoint.x - mesh.position.x;
+        const dz = aimPoint.z - mesh.position.z;
+        const length = Math.hypot(dx, dz);
+        if (length > 0.001) {
+            direction = new BABYLON.Vector3(dx / length, 0, dz / length);
+        }
+    }
+
+    playerController.playPunchAnimation();
+    audioSystem.playStickSwing?.();
+
+    const origin = mesh.position
+        .add(new BABYLON.Vector3(0, 1.22, 0))
+        .add(direction.scale(0.3));
+    const punchDirection = direction.clone();
+    punchDirection.y = 0;
+    punchDirection.normalize();
+
+    const environmentHit = raycastWorld(scene, collisionWorld, terrain, origin, punchDirection, PUNCH_RANGE);
+    const environmentDistance = environmentHit?.distance ?? Infinity;
+    const rawHit = npcSystem.findTarget({
+        origin,
+        direction: punchDirection,
+        range: PUNCH_RANGE,
+        minDot: PUNCH_CONE_DOT,
+    });
+    const hit = rawHit && rawHit.distance <= environmentDistance + 0.001 ? rawHit : null;
+
+    if (!hit) {
+        showCombatMessage(onPromptChange, state, environmentHit ? "Blocked by cover" : "Punch missed");
+        return;
+    }
+
+    const wasDefeated = hit.npc.defeated;
+    const result = npcSystem.damageNpc(hit.npc, PUNCH_DAMAGE, { direction: punchDirection });
+    audioSystem.playHit?.();
+    if (!wasDefeated && result.defeated) {
+        audioSystem.playNpcKnockdown?.();
+    }
+    showCombatMessage(onPromptChange, state, result.defeated ? "Knocked out!" : `Punched NPC (${result.health} HP)`);
 }
 
 function getActiveWeapon(itemSystem) {

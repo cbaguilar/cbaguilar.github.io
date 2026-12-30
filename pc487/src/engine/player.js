@@ -3,6 +3,7 @@ import {
     createEquippedGunMesh,
     createEquippedRockMesh,
     createEquippedStickMesh,
+    createViewmodelFistMesh,
 } from "./items.js";
 import { getAimTarget, isAiming } from "./aiming.js";
 import { GAMEPAD_BUTTONS, consumeGamepadButton, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
@@ -28,6 +29,7 @@ const CROUCH_SPEED = 5.6;
 const CROUCH_HEIGHT = 1.25;
 const DEATH_DURATION = 3.4;
 const RESPAWN_GRACE_SECONDS = 1.4;
+const PUNCH_POSE_SECONDS = 0.3;
 
 const PLAYER_CHARACTERS = [
     {
@@ -136,6 +138,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
             if (alreadyActive) {
                 activeCharacterId = entry.id;
                 mesh.metadata.characterId = entry.id;
+                updateModelArmIdleRelax(mesh);
                 syncPlayerVisuals(mesh);
                 updatePlayerHandSocket(mesh);
                 return { id: entry.id, label: entry.label, loaded: false };
@@ -149,6 +152,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
                 activeCharacterId = entry.id;
                 targetCharacterId = entry.id;
                 mesh.metadata.characterId = entry.id;
+                updateModelArmIdleRelax(mesh);
                 syncPlayerVisuals(mesh);
                 updatePlayerHandSocket(mesh);
                 return { id: entry.id, label: entry.label, loaded: true };
@@ -276,6 +280,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         mesh.metadata.airBlend = 0;
         mesh.metadata.landBlend = 0;
         mesh.metadata.shootPoseTime = 0;
+        mesh.metadata.punchPoseTime = 0;
         mesh.metadata.recoil = 0;
         syncPlayerVisuals(mesh);
         mesh.metadata.equippedMesh?.setEnabled?.(false);
@@ -307,6 +312,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         mesh.metadata.aimPitchTarget = 0;
         mesh.metadata.recoil = 0;
         mesh.metadata.shootPoseTime = 0;
+        mesh.metadata.punchPoseTime = 0;
         mesh.metadata.crouchBlend = 0;
         mesh.metadata.jumpWasPressed = false;
         movement.copyFromFloats(0, 0, 0);
@@ -368,6 +374,15 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         playShootAnimation() {
             mesh.metadata.shootPoseTime = SHOOT_POSE_SECONDS;
             mesh.metadata.recoil = Math.min(1.5, (mesh.metadata.recoil ?? 0) + 1);
+        },
+        playPunchAnimation() {
+            if (mesh.metadata.death) {
+                return;
+            }
+            mesh.metadata.punchCount = (mesh.metadata.punchCount ?? 0) + 1;
+            mesh.metadata.punchSide = mesh.metadata.punchCount % 2 === 1 ? "R" : "L";
+            mesh.metadata.punchPoseTime = PUNCH_POSE_SECONDS;
+            syncPlayerVisuals(mesh);
         },
         getMuzzlePosition() {
             return firstPerson
@@ -623,6 +638,9 @@ function createBlockHumanoid(scene, parent, camera) {
     viewmodelRoot.parent = camera;
     viewmodelRoot.position.set(0.25, -0.24, 0.6);
     viewmodelRoot.setEnabled(false);
+    const viewmodelFist = createViewmodelFistMesh(scene);
+    viewmodelFist.parent = viewmodelRoot;
+    viewmodelFist.setEnabled(false);
 
     return {
         ...playerRig,
@@ -632,9 +650,15 @@ function createBlockHumanoid(scene, parent, camera) {
         buttMotion: { pitch: 0, roll: 0, pitchVelocity: 0, rollVelocity: 0 },
         airBlend: 0,
         landBlend: 0,
+        armIdleRelaxL: 0.045,
+        armIdleRelaxR: 0.045,
+        punchPoseTime: 0,
+        punchCount: 0,
+        punchSide: "R",
         rightHandSocket,
         viewmodelRoot,
         viewmodelMesh: null,
+        viewmodelFist,
         firstPerson: false,
         playerActive: true,
         controlsEnabled: true,
@@ -670,44 +694,117 @@ function syncPlayerVisuals(playerMeshOrModel) {
         model.equippedMesh.setEnabled(showBody);
     }
     if (model.viewmodelRoot) {
-        model.viewmodelRoot.setEnabled(fpOnFoot && Boolean(model.viewmodelMesh));
+        const punching = (model.punchPoseTime ?? 0) > 0;
+        model.viewmodelRoot.setEnabled(fpOnFoot && Boolean(model.viewmodelMesh || (punching && model.viewmodelFist)));
     }
+}
+
+function updateModelArmIdleRelax(mesh) {
+    const model = mesh.metadata;
+    const nodes = model?.jointNodes;
+    if (!nodes?.upperArmL || !nodes?.handL || !nodes?.upperArmR || !nodes?.handR) {
+        model.armIdleRelaxL = 0.045;
+        model.armIdleRelaxR = 0.045;
+        return;
+    }
+    mesh.computeWorldMatrix(true);
+    if (model.root) {
+        model.root.computeWorldMatrix(true);
+    }
+    const chainOrder = [
+        "hips", "spine", "chest", "neck", "head",
+        "upperArmL", "forearmL", "handL",
+        "upperArmR", "forearmR", "handR",
+        "thighL", "shinL", "footL",
+        "thighR", "shinR", "footR",
+    ];
+    for (const name of chainOrder) {
+        nodes[name]?.computeWorldMatrix?.(true);
+    }
+    const proxyInverse = BABYLON.Matrix.Invert(mesh.getWorldMatrix());
+    const localPoint = (node) => BABYLON.Vector3.TransformCoordinates(node.getAbsolutePosition(), proxyInverse);
+    const measure = (upperNode, handNode, side) => {
+        const shoulder = localPoint(upperNode);
+        const hand = localPoint(handNode);
+        const lateral = side === "L" ? -(hand.x - shoulder.x) : (hand.x - shoulder.x);
+        const down = shoulder.y - hand.y;
+        return Math.atan2(Math.max(0, lateral), Math.max(0.05, down));
+    };
+    const targetAngle = 0.2;
+    model.armIdleRelaxL = clamp(measure(nodes.upperArmL, nodes.handL, "L") - targetAngle, 0, 0.65);
+    model.armIdleRelaxR = clamp(measure(nodes.upperArmR, nodes.handR, "R") - targetAngle, 0, 0.65);
 }
 
 function updatePlayerHandSocket(playerMesh) {
     const model = playerMesh.metadata;
-    if (!model?.rightHandSocket || !model.root?.isEnabled()) {
+    if (!model?.rightHandSocket) {
         return;
     }
-    if (typeof model.updateHandSocket === "function") {
-        model.updateHandSocket(playerMesh);
-    } else if (model.handBone) {
-        const bone = model.handBone.getAbsolutePosition();
-        const root = model.root;
-        model.rightHandSocket.position.set(
-            root.position.x + bone.x * root.scaling.x,
-            root.position.y + bone.y * root.scaling.y,
-            root.position.z + bone.z * root.scaling.z,
-        );
-        model.rightHandSocket.rotation.x = model.socketPitch;
-    } else {
+    if (model.root?.isEnabled()) {
+        if (typeof model.updateHandSocket === "function") {
+            model.updateHandSocket(playerMesh);
+        } else if (model.handBone) {
+            const bone = model.handBone.getAbsolutePosition();
+            const root = model.root;
+            model.rightHandSocket.position.set(
+                root.position.x + bone.x * root.scaling.x,
+                root.position.y + bone.y * root.scaling.y,
+                root.position.z + bone.z * root.scaling.z,
+            );
+            model.rightHandSocket.rotation.x = model.socketPitch;
+        }
+    }
+    updatePlayerViewModel(playerMesh, model);
+}
+
+function updatePlayerViewModel(playerMesh, model) {
+    if (!model.viewmodelRoot) {
+        return;
+    }
+    const fpOnFoot = Boolean(model.firstPerson && model.playerActive && model.controlsEnabled);
+    const punching = (model.punchPoseTime ?? 0) > 0;
+    const punchProgress = punching ? clamp(1 - model.punchPoseTime / PUNCH_POSE_SECONDS, 0, 1) : 0;
+    const punchAmount = punching ? Math.sin(Math.PI * Math.pow(punchProgress, 0.72)) : 0;
+
+    if (model.viewmodelFist) {
+        const showFist = Boolean(fpOnFoot && !model.equippedMesh && punching);
+        model.viewmodelFist.setEnabled(showFist);
+        if (showFist) {
+            const sideSign = model.punchSide === "L" ? -1 : 1;
+            model.viewmodelFist.position.set(
+                0.04 - 0.16 * punchAmount * sideSign,
+                -0.03 + 0.08 * punchAmount,
+                -0.04 + 0.18 * punchAmount,
+            );
+            model.viewmodelFist.rotation.set(
+                -0.2 * punchAmount,
+                0.32 - 0.36 * punchAmount,
+                0.14 * punchAmount * sideSign,
+            );
+        }
+    }
+
+    const showViewModel = Boolean(fpOnFoot && (model.viewmodelMesh || model.viewmodelFist?.isEnabled?.()));
+    if (model.viewmodelRoot.isEnabled() !== showViewModel) {
+        model.viewmodelRoot.setEnabled(showViewModel);
+    }
+    if (!showViewModel) {
         return;
     }
 
-    if (model.viewmodelRoot?.isEnabled()) {
-        const recoil = model.recoil ?? 0;
-        const idleTime = model.idleTime ?? 0;
-        model.viewmodelRoot.position.set(
-            0.25 + Math.sin(idleTime * 0.7) * 0.006,
-            -0.24 + Math.sin(idleTime * 1.55) * 0.004 - recoil * 0.008,
-            0.6 - recoil * 0.045,
-        );
-        model.viewmodelRoot.rotation.set(
-            -recoil * 0.07 + Math.sin(idleTime * 1.55) * 0.006,
-            Math.sin(idleTime * 0.7) * 0.01,
-            0,
-        );
-    }
+    const recoil = model.recoil ?? 0;
+    const idleTime = model.idleTime ?? 0;
+    const fistPunch = model.viewmodelFist?.isEnabled?.() ? punchAmount : 0;
+    model.viewmodelRoot.position.set(
+        0.25 + Math.sin(idleTime * 0.7) * 0.006 - fistPunch * 0.05,
+        -0.24 + Math.sin(idleTime * 1.55) * 0.004 - recoil * 0.008 - fistPunch * 0.02,
+        0.6 - recoil * 0.045 - fistPunch * 0.04,
+    );
+    model.viewmodelRoot.rotation.set(
+        -recoil * 0.07 + Math.sin(idleTime * 1.55) * 0.006 - fistPunch * 0.04,
+        Math.sin(idleTime * 0.7) * 0.01,
+        0,
+    );
 }
 
 function equipItem({ scene, playerModel, itemId }) {
@@ -731,11 +828,19 @@ function equipItem({ scene, playerModel, itemId }) {
 
     const item = createEquippedItemMesh(scene, itemId);
     item.parent = playerModel.rightHandSocket;
-    item.position.set(
-        itemId === "pistol" ? 0.0 : 0.02,
-        itemId === "rock" ? -0.34 : itemId === "pistol" ? -0.07 : -0.04,
-        itemId === "rock" ? 0.08 : itemId === "pistol" ? 0.085 : itemId === "ak" ? 0.1 : 0.16,
-    );
+    const mount = playerModel.weaponMount?.[itemId];
+    if (mount?.position) {
+        item.position.set(mount.position[0], mount.position[1], mount.position[2]);
+    } else {
+        item.position.set(
+            itemId === "pistol" ? 0.0 : 0.02,
+            itemId === "rock" ? -0.34 : itemId === "pistol" ? -0.07 : -0.04,
+            itemId === "rock" ? 0.08 : itemId === "pistol" ? 0.085 : itemId === "ak" ? 0.1 : 0.16,
+        );
+    }
+    if (typeof mount?.scale === "number" && mount.scale !== 1) {
+        item.scaling.scaleInPlace(mount.scale);
+    }
     item.rotation.y = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 4 : -18);
     item.rotation.z = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 0 : -32);
     playerModel.equippedMesh = item;
@@ -1143,6 +1248,7 @@ function applyCutscenePose(mesh, poseName) {
         playerModel.aimPitchTarget = 0;
         playerModel.airBlend = 0;
         playerModel.landBlend = 0;
+        playerModel.punchPoseTime = 0;
     }
 
     const controller = playerModel?.controller;
@@ -1194,6 +1300,7 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     }
 
     playerModel.shootPoseTime = Math.max(0, playerModel.shootPoseTime - deltaSeconds);
+    playerModel.punchPoseTime = Math.max(0, (playerModel.punchPoseTime ?? 0) - deltaSeconds);
     playerModel.recoil *= Math.exp(-13 * deltaSeconds);
     if (playerModel.recoil < 0.001) {
         playerModel.recoil = 0;
@@ -1242,8 +1349,8 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     let torsoX = lean - crouch * 0.2;
     let leftArmX = counterStride * 0.65;
     let rightArmX = stride * 0.65;
-    let leftArmZ = 0;
-    let rightArmZ = 0;
+    let leftArmZ = -(playerModel.armIdleRelaxL ?? 0.045);
+    let rightArmZ = (playerModel.armIdleRelaxR ?? 0.045);
     let leftLegX = stride * 0.48;
     let rightLegX = counterStride * 0.48;
 
@@ -1283,8 +1390,8 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         torsoX += 0.014 * breathe * idleWeight;
         leftArmX += 0.035 * idleWeight + breathe * 0.01 * idleWeight;
         rightArmX += 0.035 * idleWeight + breathe * 0.01 * idleWeight;
-        leftArmZ -= 0.045 * idleWeight;
-        rightArmZ += 0.045 * idleWeight;
+        leftArmZ -= 0.006 * breathe * idleWeight;
+        rightArmZ += 0.006 * breathe * idleWeight;
     }
 
     const air = playerModel.airBlend ?? 0;
@@ -1321,6 +1428,26 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         }
     }
 
+    const punchTime = playerModel.punchPoseTime ?? 0;
+    const punchProgress = punchTime > 0 ? clamp(1 - punchTime / PUNCH_POSE_SECONDS, 0, 1) : 0;
+    const punchAmount = punchTime > 0 ? Math.sin(Math.PI * Math.pow(punchProgress, 0.72)) : 0;
+    const punchSide = playerModel.punchSide === "L" ? "L" : "R";
+    if (punchAmount > 0.001) {
+        torsoX -= 0.1 * punchAmount;
+        const guard = punchAmount * 0.72;
+        if (punchSide === "R") {
+            rightArmX = lerp(rightArmX, -1.56, punchAmount);
+            rightArmZ = lerp(rightArmZ, -0.12, punchAmount);
+            leftArmX = lerp(leftArmX, -0.48, guard);
+            leftArmZ = lerp(leftArmZ, 0.14, guard);
+        } else {
+            leftArmX = lerp(leftArmX, -1.56, punchAmount);
+            leftArmZ = lerp(leftArmZ, 0.16, punchAmount);
+            rightArmX = lerp(rightArmX, -0.42, guard);
+            rightArmZ = lerp(rightArmZ, -0.08, guard);
+        }
+    }
+
     if (playerModel.usesImportedSkeleton || playerModel.usesCousinSkeleton) {
         playerModel.fallbackModel.scaling.y = 1;
         playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob * 0.55;
@@ -1335,15 +1462,27 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         return;
     }
     controller.resetPose();
-    controller.add("spine", torsoX * 0.55, sway * 0.018 * idleWeight, sway * 0.018 * idleWeight);
-    controller.add("chest", torsoX * 0.45 - 0.014 * idleWeight + 0.018 * breathe * idleWeight, 0, 0);
-    controller.add("head", -playerModel.aimPitch * 0.3 * aimBlend - torsoX * 0.25 + breathe * 0.012 * idleWeight, micro * 0.1 * idleWeight, Math.sin(idleTime * 0.55) * 0.02 * idleWeight);
+    const punchTwist = punchAmount * (punchSide === "R" ? 0.16 : -0.16);
+    controller.add("spine", torsoX * 0.55, sway * 0.018 * idleWeight + punchTwist, sway * 0.018 * idleWeight);
+    controller.add("chest", torsoX * 0.45 - 0.014 * idleWeight + 0.018 * breathe * idleWeight, punchTwist * 0.55, 0);
+    controller.add("head", -playerModel.aimPitch * 0.3 * aimBlend - torsoX * 0.25 + breathe * 0.012 * idleWeight, micro * 0.1 * idleWeight - punchTwist * 0.8, Math.sin(idleTime * 0.55) * 0.02 * idleWeight);
     controller.add("upperArmL", leftArmX, 0, leftArmZ);
     controller.add("upperArmR", rightArmX, 0, rightArmZ);
     const elbowBendL = 0.16 + Math.max(0, -leftArmX) * 0.42;
     const elbowBendR = 0.16 + Math.max(0, -rightArmX) * 0.42;
-    controller.add("forearmL", -elbowBendL, 0, -leftArmZ * 0.4);
-    controller.add("forearmR", -elbowBendR, 0, -rightArmZ * 0.4);
+    let finalElbowL = elbowBendL;
+    let finalElbowR = elbowBendR;
+    if (punchAmount > 0.001) {
+        if (punchSide === "R") {
+            finalElbowR = lerp(elbowBendR, 0.12, punchAmount);
+            finalElbowL = lerp(elbowBendL, 1.0, punchAmount * 0.72);
+        } else {
+            finalElbowL = lerp(elbowBendL, 0.12, punchAmount);
+            finalElbowR = lerp(elbowBendR, 1.0, punchAmount * 0.72);
+        }
+    }
+    controller.add("forearmL", -finalElbowL, 0, -leftArmZ * 0.4);
+    controller.add("forearmR", -finalElbowR, 0, -rightArmZ * 0.4);
     const crouchThigh = crouch * 0.95;
     const crouchShin = crouch * 1.65;
     const crouchFoot = crouch * 0.62;
@@ -1396,7 +1535,7 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     controller.add("handL", aimNow * 0.36, 0, 0);
 
     if (playerModel.usesImportedSkeleton || playerModel.usesCousinSkeleton) {
-        controller.setHipsDrop?.(-0.27 * crouch - 0.24 * land);
+        controller.setHipsDrop?.(-0.27 * crouch - 0.24 * land - 0.025 * punchAmount);
     }
     controller.flushPose(0);
 }
