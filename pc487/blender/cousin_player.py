@@ -457,7 +457,11 @@ for tag, hx, kx, ax, hy, ky, ay in leg_specs:
         cuff.location.x = ax
 
 # ---------------- sneakers
+SHOE_GROUPS = {"L": [], "R": []}
+
+
 def build_shoe(tag, ankle_x, ankle_y, yaw_deg):
+    before_objs = set(bpy.data.objects)
     root = Matrix.Translation((ankle_x, ankle_y, 0.0)) @ Matrix.Rotation(math.radians(yaw_deg), 4, "Z")
     def place(obj):
         obj.matrix_world = root @ obj.matrix_basis
@@ -490,6 +494,9 @@ def build_shoe(tag, ankle_x, ankle_y, yaw_deg):
         make_tube(f"ShoeLace{tag}{k}", w1, w2, 0.0035, 0.0035, M["shoe_white"], segments=6)
     # heel tab
     place(make_box(f"ShoeHeelTab{tag}", (0, 0.075, 0.11), (0.04, 0.018, 0.05), M["shoe_white"], bevel=0.006, rot=(math.radians(-8), 0, 0)))
+    for obj in bpy.data.objects:
+        if obj not in before_objs:
+            SHOE_GROUPS[tag].append(obj.name)
 
 
 build_shoe("L", 0.130, -0.032, 8.0)
@@ -709,23 +716,23 @@ def build_metaball(name, elements, mat, resolution=0.0045):
 
 face_elements = [
     ((0.0, 0.012, 1.658), (0.079, 0.092, 0.102), 2.0),   # cranium
-    ((0.0, -0.004, 1.588), (0.068, 0.076, 0.062), 1.8),  # jaw
-    ((0.0, -0.052, 1.548), (0.035, 0.043, 0.031), 2.0),  # chin projection
-    ((0.050, -0.047, 1.622), (0.023, 0.024, 0.018), 1.2),   # cheekbone L
-    ((-0.050, -0.047, 1.622), (0.023, 0.024, 0.018), 1.2),  # cheekbone R
-    ((0.042, -0.042, 1.586), (0.017, 0.025, 0.029), 1.1),   # hollow cheek L
-    ((-0.042, -0.042, 1.586), (0.017, 0.025, 0.029), 1.1),  # hollow cheek R
-    ((0.060, -0.020, 1.578), (0.013, 0.026, 0.023), 1.2),   # jaw angle L
-    ((-0.060, -0.020, 1.578), (0.013, 0.026, 0.023), 1.2),  # jaw angle R
-    ((0.050, -0.041, 1.557), (0.012, 0.024, 0.020), 1.3),   # jawline L
-    ((-0.050, -0.041, 1.557), (0.012, 0.024, 0.020), 1.3),  # jawline R
-    ((0.0, -0.084, 1.635), (0.012, 0.021, 0.041), 1.8),  # long straight nose bridge
-    ((0.0, -0.100, 1.592), (0.019, 0.021, 0.017), 2.0),  # nose tip
-    ((0.017, -0.092, 1.584), (0.011, 0.013, 0.010), 1.4),   # ala L
-    ((-0.017, -0.092, 1.584), (0.011, 0.013, 0.010), 1.4),  # ala R
+    ((0.0, -0.004, 1.588), (0.072, 0.077, 0.062), 1.8),  # jaw
+    ((0.0, -0.051, 1.548), (0.037, 0.043, 0.031), 2.0),  # chin
+    ((0.049, -0.046, 1.620), (0.023, 0.024, 0.018), 1.2),   # cheekbone L
+    ((-0.049, -0.046, 1.620), (0.023, 0.024, 0.018), 1.2),  # cheekbone R
+    ((0.045, -0.043, 1.59), (0.021, 0.026, 0.032), 1.2),    # full cheek L
+    ((-0.045, -0.043, 1.59), (0.021, 0.026, 0.032), 1.2),   # full cheek R
+    ((0.061, -0.020, 1.578), (0.013, 0.026, 0.023), 1.2),   # jaw angle L
+    ((-0.061, -0.020, 1.578), (0.013, 0.026, 0.023), 1.2),  # jaw angle R
+    ((0.051, -0.040, 1.557), (0.012, 0.024, 0.020), 1.3),   # jawline L
+    ((-0.051, -0.040, 1.557), (0.012, 0.024, 0.020), 1.3),  # jawline R
+    ((0.0, -0.078, 1.631), (0.0092, 0.017, 0.028), 1.8),  # modest nose bridge
+    ((0.0, -0.0895, 1.597), (0.0148, 0.017, 0.013), 2.0), # smaller rounded nose tip
+    ((0.0150, -0.086, 1.590), (0.0095, 0.0115, 0.0085), 1.4),  # ala L
+    ((-0.0150, -0.086, 1.590), (0.0095, 0.0115, 0.0085), 1.4), # ala R
     ((0.0, -0.068, 1.556), (0.029, 0.024, 0.017), 1.4),  # muzzle/lips
-    ((0.0, 0.006, 1.505), (0.056, 0.06, 0.086), 1.8),    # neck blend
-    ((0.0, -0.070, 1.686), (0.051, 0.014, 0.011), 0.9),  # brow ridge
+    ((0.0, 0.006, 1.505), (0.057, 0.06, 0.086), 1.8),    # neck blend
+    ((0.0, -0.070, 1.686), (0.051, 0.013, 0.010), 0.9),  # brow ridge
 ]
 build_metaball("CousinHead", face_elements, M["skin"], resolution=0.0042)
 HEAD_SURFACE = [(v.co.x, v.co.y, v.co.z) for v in bpy.data.objects["CousinHead"].data.vertices if v.co.y < 0.03]
@@ -761,14 +768,14 @@ for side in (-1, 1):
 # eyes (open, brown, relaxed lids)
 for side in (-1, 1):
     ex = side * 0.0305
-    make_ellipsoid(f"EyeWhite{side}", (ex, -0.0835, 1.6505), (0.0117, 0.0098, 0.0066), M["eye_white"], segments=24, rings=12)
+    make_ellipsoid(f"EyeWhite{side}", (ex, -0.0835, 1.6505), (0.0119, 0.0099, 0.0070), M["eye_white"], segments=24, rings=12)
     make_ellipsoid(f"Iris{side}", (ex, -0.093, 1.650), (0.0062, 0.0020, 0.0062), M["iris"], segments=22, rings=8)
     make_ellipsoid(f"Pupil{side}", (ex, -0.095, 1.650), (0.0034, 0.0014, 0.0034), M["pupil"], segments=16, rings=6)
     make_ellipsoid(f"Glint{side}", (ex - side * 0.0015, -0.0963, 1.6522), (0.00105, 0.0006, 0.00105), M["glint"], segments=10, rings=6)
     # almond eyelids: slightly hooded top lid, sharper eye corners
-    pts_up = [(side * 0.0148, -0.0835, 1.6568), (side * 0.029, -0.0886, 1.6586), (side * 0.0432, -0.085, 1.6568), (side * 0.0502, -0.0755, 1.6518)]
+    pts_up = [(side * 0.0148, -0.0835, 1.6576), (side * 0.029, -0.0886, 1.6596), (side * 0.0432, -0.085, 1.6577), (side * 0.0502, -0.0755, 1.6522)]
     make_sweep(f"UpperLid{side}", pts_up, [0.0020, 0.0032, 0.0029, 0.0017], M["skin"], sides=10, samples_per_seg=5)
-    pts_crease = [(side * 0.0155, -0.0845, 1.6600), (side * 0.0285, -0.0892, 1.6622), (side * 0.0430, -0.0855, 1.6604), (side * 0.0495, -0.077, 1.6558)]
+    pts_crease = [(side * 0.0155, -0.0845, 1.6608), (side * 0.0285, -0.0892, 1.6632), (side * 0.0430, -0.0855, 1.6612), (side * 0.0495, -0.077, 1.6562)]
     make_sweep(f"EyelidCrease{side}", pts_crease, [0.0007, 0.0010, 0.0008, 0.0005], M["skin_dark"], sides=6, samples_per_seg=4)
     pts_lash = [(side * 0.0160, -0.0868, 1.6548), (side * 0.0298, -0.0914, 1.6559), (side * 0.0448, -0.0884, 1.6540)]
     make_sweep(f"LashLine{side}", pts_lash, [0.0008, 0.0013, 0.0008], M["hair"], sides=6, samples_per_seg=4)
@@ -792,14 +799,14 @@ for side in (-1, 1):
 
 # nostrils
 for side in (-1, 1):
-    make_ellipsoid(f"Nostril{side}", (side * 0.0105, -0.106, 1.577), (0.0044, 0.0026, 0.0028), M["mouth"], segments=10, rings=5)
+    make_ellipsoid(f"Nostril{side}", (side * 0.009, -0.0955, 1.582), (0.0034, 0.0022, 0.0022), M["mouth"], segments=10, rings=5)
 
 # lips (medium, natural, slight smile)
 make_sweep("UpperLip", [(-0.027, -0.0915, 1.5482), (-0.015, -0.100, 1.5508), (-0.0055, -0.1028, 1.5520), (0.0, -0.1034, 1.5512), (0.0055, -0.1028, 1.5520), (0.015, -0.100, 1.5508), (0.027, -0.0915, 1.5490)], [0.0018, 0.0028, 0.0031, 0.0029, 0.0031, 0.0028, 0.0018], M["lip"], sides=12, samples_per_seg=4)
 make_sweep("LowerLip", [(-0.0245, -0.0925, 1.5432), (-0.013, -0.0992, 1.5410), (0.0, -0.1018, 1.5398), (0.013, -0.0992, 1.5410), (0.0245, -0.0925, 1.5435)], [0.0020, 0.0038, 0.0044, 0.0038, 0.0020], M["lip"], sides=12, samples_per_seg=4)
 make_sweep("MouthLine", [(-0.028, -0.0915, 1.5472), (-0.015, -0.1000, 1.5460), (0.0, -0.1034, 1.5453), (0.015, -0.1000, 1.5460), (0.028, -0.0915, 1.5480)], [0.0008, 0.0010, 0.0012, 0.0010, 0.0008], M["mouth"], sides=6, samples_per_seg=4)
 # philtrum definition
-make_sweep("Philtrum", [(0.0, -0.095, 1.566), (0.0, -0.1005, 1.557), (0.0, -0.1015, 1.553)], [0.0012, 0.0016, 0.0012], M["skin_dark"], sides=6, samples_per_seg=4)
+make_sweep("Philtrum", [(0.0, -0.090, 1.569), (0.0, -0.096, 1.560), (0.0, -0.098, 1.556)], [0.0009, 0.0012, 0.0009], M["skin_dark"], sides=6, samples_per_seg=4)
 
 # thin neat mustache
 for side in (-1, 1):
@@ -989,20 +996,191 @@ for k in range(170):
 # scale the whole head group slightly for better adult proportions
 HEAD_PREFIXES = ("CousinHead", "Ear", "Sideburn", "EyeWhite", "Iris", "Pupil", "Glint", "UpperLid",
                  "EyelidCrease", "LashLine", "LowerLid", "Brow", "Nostril", "UpperLip", "LowerLip",
-                 "MouthLine", "Philtrum", "Mustache", "Goatee", "ChinBeard", "SoulPatch", "JawStubble",
+                 "MouthLine", "Philtrum", "Mustache", "Goatee", "ChinBeard", "ChinUnder", "SoulPatch", "JawStubble",
                  "CheekStubble", "Stubble", "HairFadeSides", "HairTopBase", "CousinCurls", "HairFuzz",
                  "HairClump", "HairFadeSidePatch")
 bpy.context.view_layer.update()
 pivot = Vector((0.0, 0.0, 1.50))
 head_mat = (
     Matrix.Translation(pivot)
-    @ Matrix.Diagonal((1.075, 1.055, 1.085, 1.0))
+    @ Matrix.Diagonal((1.105, 1.052, 1.075, 1.0))
     @ Matrix.Translation(-pivot)
 )
 for obj in list(scene.objects):
     if obj.name.startswith(HEAD_PREFIXES):
         obj.matrix_world = head_mat @ obj.matrix_world.copy()
 bpy.context.view_layer.update()
+
+# ---------------- armature rig (17-bone humanoid matching PC487 layout)
+BONE_DEFS = [
+    ("hips", None, (0.0, 0.0, 0.90), (0.0, 0.0, 1.04)),
+    ("spine", "hips", (0.0, 0.0, 1.04), (0.0, 0.0, 1.24)),
+    ("chest", "spine", (0.0, 0.0, 1.24), (0.0, 0.0, 1.44)),
+    ("neck", "chest", (0.0, 0.008, 1.44), (0.0, 0.008, 1.54)),
+    ("head", "neck", (0.0, 0.008, 1.54), (0.0, 0.008, 1.83)),
+    ("upperArmL", "chest", (0.19, 0.0, 1.365), (0.485, -0.018, 1.335)),
+    ("forearmL", "upperArmL", (0.485, -0.018, 1.335), (0.675, -0.052, 1.335)),
+    ("handL", "forearmL", (0.675, -0.052, 1.335), (0.80, -0.075, 1.335)),
+    ("upperArmR", "chest", (-0.19, 0.0, 1.365), (-0.252, -0.012, 1.075)),
+    ("forearmR", "upperArmR", (-0.252, -0.012, 1.075), (-0.225, -0.085, 0.842)),
+    ("handR", "forearmR", (-0.225, -0.085, 0.842), (-0.216, -0.105, 0.72)),
+    ("thighL", "hips", (0.092, 0.0, 0.90), (0.118, -0.008, 0.47)),
+    ("shinL", "thighL", (0.118, -0.008, 0.47), (0.13, -0.032, 0.095)),
+    ("footL", "shinL", (0.13, -0.032, 0.095), (0.13, -0.20, 0.03)),
+    ("thighR", "hips", (-0.092, 0.0, 0.90), (-0.108, -0.03, 0.47)),
+    ("shinR", "thighR", (-0.108, -0.03, 0.47), (-0.116, -0.05, 0.095)),
+    ("footR", "shinR", (-0.116, -0.05, 0.095), (-0.116, -0.22, 0.03)),
+]
+
+
+def build_rig():
+    arm_data = bpy.data.armatures.new("CousinPlayerRig")
+    arm_obj = bpy.data.objects.new("CousinPlayerRig", arm_data)
+    link(arm_obj)
+    arm_obj.show_in_front = True
+    bpy.context.view_layer.objects.active = arm_obj
+    arm_obj.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    ebones = {}
+    for name, parent, head, tail in BONE_DEFS:
+        b = arm_data.edit_bones.new(name)
+        b.head = Vector(head)
+        b.tail = Vector(tail)
+        if parent:
+            b.parent = ebones[parent]
+            b.use_connect = False
+        ebones[name] = b
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.update()
+
+    def torso_weights(z):
+        if z <= 1.02:
+            return {"hips": 1.0}
+        if z < 1.14:
+            t = (z - 1.02) / 0.12
+            return {"hips": 1 - t, "spine": t}
+        if z < 1.24:
+            return {"spine": 1.0}
+        if z < 1.34:
+            t = (z - 1.24) / 0.10
+            return {"spine": 1 - t, "chest": t}
+        return {"chest": 1.0}
+
+    def arm_left_weights(x):
+        if x < 0.42:
+            return {"upperArmL": 1.0}
+        if x < 0.50:
+            t = (x - 0.42) / 0.08
+            return {"upperArmL": 1 - t, "forearmL": t}
+        if x < 0.63:
+            return {"forearmL": 1.0}
+        if x < 0.70:
+            t = (x - 0.63) / 0.07
+            return {"forearmL": 1 - t, "handL": t}
+        return {"handL": 1.0}
+
+    def arm_right_weights(z):
+        if z >= 1.05:
+            return {"upperArmR": 1.0}
+        if z >= 0.98:
+            t = (1.05 - z) / 0.07
+            return {"upperArmR": 1 - t, "forearmR": t}
+        if z >= 0.90:
+            return {"forearmR": 1.0}
+        if z >= 0.84:
+            t = (0.90 - z) / 0.06
+            return {"forearmR": 1 - t, "handR": t}
+        return {"handR": 1.0}
+
+    def leg_weights(z, side):
+        thigh, shin, foot = f"thigh{side}", f"shin{side}", f"foot{side}"
+        if z >= 0.52:
+            return {thigh: 1.0}
+        if z >= 0.42:
+            t = (0.52 - z) / 0.10
+            return {thigh: 1 - t, shin: t}
+        if z >= 0.145:
+            return {shin: 1.0}
+        if z >= 0.085:
+            t = (0.145 - z) / 0.06
+            return {shin: 1 - t, foot: t}
+        return {foot: 1.0}
+
+    def weights_for(name, co):
+        if name.startswith(HEAD_PREFIXES):
+            return {"head": 1.0}
+        if name == "Neck":
+            return {"neck": 1.0}
+        if name.startswith(("TeeBody", "TeeCollar", "TeeHem", "TeeWordmark", "TeeSwoosh", "TeeLB")):
+            return torso_weights(co.z)
+        if name.startswith("LeftSleeve"):
+            return {"upperArmL": 1.0}
+        if name.startswith("RightSleeve"):
+            return {"upperArmR": 1.0}
+        if name == "LeftArmSkin":
+            return arm_left_weights(co.x)
+        if name == "RightArmSkin":
+            return arm_right_weights(co.z)
+        if name.startswith(("LeftHand", "LeftFinger", "LeftThumb", "Pistol", "TriggerGuard")):
+            return {"handL": 1.0}
+        if name.startswith("Watch"):
+            return {"forearmL": 1.0}
+        if name.startswith(("RightHand", "RightThumb", "RightFinger")):
+            return {"handR": 1.0}
+        if name == "TattooLettersTmp":
+            return {"upperArmR": 1.0}
+        if name in ("JeansHips", "JeansWaistband", "JeanButton") or name.startswith("JeansSideSeam"):
+            return {"hips": 1.0}
+        if name.startswith(("JeansLegL", "LegSideSeamL", "JeansCuffL")):
+            return leg_weights(co.z, "L")
+        if name.startswith(("JeansLegR", "LegSideSeamR", "JeansCuffR")):
+            return leg_weights(co.z, "R")
+        if name in SHOE_GROUPS["L"]:
+            return {"footL": 1.0}
+        if name in SHOE_GROUPS["R"]:
+            return {"footR": 1.0}
+        return None
+
+    char_meshes = [o for o in list(scene.objects) if o.type == "MESH"]
+    unbound = []
+    for obj in char_meshes:
+        bpy.context.view_layer.update()
+        world = obj.matrix_world.copy()
+        assignments = {}
+        vertex_weights = {}
+        for v in obj.data.vertices:
+            p = world @ v.co
+            w = weights_for(obj.name, p)
+            if w is None:
+                unbound.append(obj.name)
+                w = {"chest": 1.0}
+            total = sum(w.values()) or 1.0
+            vertex_weights[v.index] = [(bone, weight / total) for bone, weight in w.items() if weight > 0.0001]
+            for bone, _ in vertex_weights[v.index]:
+                assignments.setdefault(bone, [])
+        for bone in assignments:
+            obj.vertex_groups.new(name=bone)
+        per_bone_indices = {bone: {} for bone in assignments}
+        for idx, entries in vertex_weights.items():
+            for bone, wt in entries:
+                per_bone_indices[bone].setdefault(round(wt, 5), []).append(idx)
+        for bone, weight_groups in per_bone_indices.items():
+            vg = obj.vertex_groups[bone]
+            for wt, idxs in weight_groups.items():
+                vg.add(idxs, wt, "REPLACE")
+        mod = obj.modifiers.new("CousinArmature", "ARMATURE")
+        mod.object = arm_obj
+        mod.use_vertex_groups = True
+        obj.parent = arm_obj
+        obj.matrix_parent_inverse = Matrix.Identity(4)
+    if unbound:
+        print("UNBOUND OBJECTS:", sorted(set(unbound))[:60])
+    else:
+        print("RIGGED:", len(char_meshes), "character meshes, all bound to", arm_obj.name)
+    return arm_obj
+
+
+RIG_OBJECT = build_rig()
 
 # ---------------- studio set
 make_box("BackWall", (0, 1.5, 1.5), (7.0, 0.12, 3.4), M["wall"], bevel=0.0, smooth=False)
@@ -1112,12 +1290,175 @@ def render(name, loc, target, lens=70, fstop=3.2, res=(900, 1100), samples=24):
     print(f"RENDERED {name} in {time.time() - t:.1f}s")
 
 
+def export_character_glb():
+    import json
+    out_models = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "assets", "models"))
+    os.makedirs(out_models, exist_ok=True)
+    path = os.path.join(out_models, "cousin_player.glb")
+    meta_path = os.path.join(out_models, "cousin_player.meta.json")
+
+    def is_pistol(name):
+        return name.startswith(("Pistol", "TriggerGuard"))
+
+    def is_hair(name):
+        return name.startswith((
+            "Hair", "CousinCurls", "Brow", "Mustache", "Goatee", "ChinBeard", "ChinUnder",
+            "SoulPatch", "JawStubble", "CheekStubble", "Stubble", "Sideburn", "LashLine",
+        ))
+
+    def is_body(name):
+        return name.startswith((
+            "CousinHead", "Ear", "EyeWhite", "Iris", "Pupil", "Glint", "UpperLid", "EyelidCrease",
+            "LowerLid", "Nostril", "UpperLip", "LowerLip", "MouthLine", "Philtrum", "Neck",
+            "LeftArmSkin", "RightArmSkin", "LeftHand", "LeftFinger", "LeftThumb", "RightHand",
+            "RightThumb", "RightFinger", "Watch", "TattooLettersTmp",
+        ))
+
+    def group_for(name):
+        if is_pistol(name):
+            return "Cousin_Pistol"
+        if is_hair(name):
+            return "Cousin_Hair"
+        if is_body(name):
+            return "Cousin_Body"
+        return "Cousin_Clothes"
+
+    char_meshes = [o for o in list(scene.objects) if o.type == "MESH" and o.parent == RIG_OBJECT]
+    groups = {"Cousin_Body": [], "Cousin_Clothes": [], "Cousin_Hair": [], "Cousin_Pistol": []}
+    for obj in char_meshes:
+        groups[group_for(obj.name)].append(obj)
+    print("CONSOLIDATE GROUPS:", {k: len(v) for k, v in groups.items()})
+
+    def activate(obj, selected=None):
+        for o in bpy.context.view_layer.objects:
+            try:
+                o.select_set(False)
+            except Exception:
+                pass
+        if selected:
+            for o in selected:
+                o.select_set(True)
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+
+    targets = {"Cousin_Body": 9500, "Cousin_Clothes": 8500, "Cousin_Hair": 14500, "Cousin_Pistol": 1200}
+    results = {}
+
+    for group_name, objs in groups.items():
+        if not objs:
+            continue
+        # apply non-armature modifiers, detach from rig, bake transforms
+        for obj in objs:
+            for mod in list(obj.modifiers):
+                if mod.type != "ARMATURE":
+                    activate(obj)
+                    try:
+                        bpy.ops.object.modifier_apply(modifier=mod.name)
+                    except Exception as exc:
+                        print("modifier apply skip", obj.name, exc)
+            for mod in list(obj.modifiers):
+                if mod.type == "ARMATURE":
+                    obj.modifiers.remove(mod)
+            if obj.parent:
+                activate(obj)
+                bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+            activate(obj)
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        # join
+        activate(objs[0], objs)
+        bpy.ops.object.join()
+        merged = bpy.context.view_layer.objects.active
+        merged.name = group_name
+        merged.data.name = group_name
+        # clean duplicate material slots if any
+        try:
+            activate(merged)
+            bpy.ops.object.material_slot_remove_unused()
+        except Exception:
+            pass
+        merged.data.calc_loop_triangles()
+        before_tris = len(merged.data.loop_triangles)
+        target = targets[group_name]
+        if before_tris > target:
+            ratio = max(0.02, target / before_tris)
+            activate(merged)
+            dec = merged.modifiers.new("GameDecimate", "DECIMATE")
+            dec.decimate_type = "COLLAPSE"
+            dec.ratio = ratio
+            dec.use_collapse_triangulate = True
+            try:
+                bpy.ops.object.modifier_apply(modifier=dec.name)
+            except Exception as exc:
+                print("decimate failed", group_name, exc)
+        merged.data.calc_loop_triangles()
+        after_tris = len(merged.data.loop_triangles)
+        set_smooth(merged, True)
+        merged.parent = RIG_OBJECT
+        merged.matrix_parent_inverse = Matrix.Identity(4)
+        mod = merged.modifiers.new("CousinArmature", "ARMATURE")
+        mod.object = RIG_OBJECT
+        mod.use_vertex_groups = True
+        results[group_name] = {"tris_before": before_tris, "tris_after": after_tris, "materials": len(merged.data.materials)}
+        print("MERGED", group_name, before_tris, "->", after_tris, "tris,", len(merged.data.materials), "materials")
+
+    # hide / remove nothing else from the consolidated scene; save a game-ready .blend before export
+    bpy.context.view_layer.update()
+    try:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SCRIPT_DIR, "cousin_player_game.blend"))
+    except Exception as exc:
+        print("game blend save failed", exc)
+
+    for obj in scene.objects:
+        obj.select_set(False)
+    RIG_OBJECT.select_set(True)
+    for name in results:
+        bpy.data.objects[name].select_set(True)
+    bpy.context.view_layer.objects.active = RIG_OBJECT
+    bpy.context.view_layer.update()
+    kwargs = dict(
+        filepath=path,
+        export_format="GLB",
+        use_selection=True,
+        export_apply=False,
+        export_yup=True,
+        export_skins=True,
+        export_animations=False,
+        export_materials="EXPORT",
+        export_cameras=False,
+        export_lights=False,
+        export_texcoords=False,
+    )
+    try:
+        bpy.ops.export_scene.gltf(**kwargs)
+    except TypeError as exc:
+        print("glTF export fallback:", exc)
+        for k in ("export_texcoords", "export_skins", "export_animations"):
+            kwargs.pop(k, None)
+        bpy.ops.export_scene.gltf(**kwargs)
+
+    meta = {
+        "source": "pc487/blender/cousin_player.py",
+        "meshes": results,
+        "total_tris": sum(v["tris_after"] for v in results.values()),
+        "bones": [b.name for b in RIG_OBJECT.data.bones],
+        "rest_pose": "hero stance (left arm extended holding pistol); bind T/A-pose before gameplay animation",
+    }
+    with open(meta_path, "w", encoding="utf-8") as fh:
+        json.dump(meta, fh, indent=2)
+    print("EXPORTED", path, "total tris", meta["total_tris"])
+    print("EXPORTED", meta_path)
+
+
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 preview = "--preview" in args
 if "--save" in args:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SCRIPT_DIR, "cousin_player.blend"))
 
-if preview:
+if "--export-glb" in args:
+    export_character_glb()
+elif "--rig-check" in args:
+    print("RIG CHECK:", RIG_OBJECT.name, len(RIG_OBJECT.data.bones), "bones")
+elif preview:
     render("preview_portrait.png", (-0.34, -1.42, 1.66), (0.0, 0.0, 1.64), lens=74, fstop=3.0, res=(520, 650), samples=8)
     render("preview_full.png", (-1.25, -4.25, 1.26), (0.05, -0.02, 1.0), lens=55, fstop=4.0, res=(520, 650), samples=8)
 elif "--portrait" in args:

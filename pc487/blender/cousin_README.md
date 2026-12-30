@@ -27,4 +27,32 @@ Outputs in `pc487/blender/renders/cousin/`:
 
 - `cousin_portrait.png` — 760×950 head/shoulders portrait
 - `cousin_fullbody.png` — 760×950 full-body pose in the studio corner
-- `pc487/blender/cousin_player.blend` — editable scene saved with `--save`
+- `pc487/blender/cousin_player.blend` — editable high-res rigged scene saved with `--save`
+
+## Rig + compact game export
+
+The character is rigged with a 17-bone armature (`CousinPlayerRig`: hips, spine, chest, neck,
+head, upperArmL/R, forearmL/R, handL/R, thighL/R, shinL/R, footL/R) matching the PC487
+`rigged.js` bone names. All high-res parts are weighted and parented to the armature.
+
+```bash
+~/.local/bin/blender -b --python pc487/blender/cousin_player.py -- --export-glb
+```
+
+This consolidates the 625 source parts into **4 compact skinned meshes sharing one skeleton**:
+
+| Mesh | Parts | Tris |
+| --- | --- | --- |
+| `Cousin_Body` | head/face/eyes/lips/ears/neck/arms/hands/watch/tattoo | 9,499 |
+| `Cousin_Clothes` | Dirtbags tee + print, jeans, seams, sneakers | 8,500 |
+| `Cousin_Hair` | curls/clumps, faded sides, brows, mustache, goatee | 14,500 |
+| `Cousin_Pistol` | silver pistol | 1,200 |
+
+Total ~33.7k tris, 1.1 MB GLB, 22 nodes, 4 meshes, 1 skin with 17 joints.
+
+- `pc487/assets/models/cousin_player.glb`
+- `pc487/assets/models/cousin_player.meta.json`
+- `pc487/blender/cousin_player_game.blend` — consolidated game-ready scene
+
+The bind pose is the hero stance (left arm extended holding the pistol); re-bind in an A/T-pose
+before driving it from the PC487 gameplay animation/ragdoll controller.

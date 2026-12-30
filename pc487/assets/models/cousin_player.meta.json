@@ -1,0 +1,46 @@
+{
+  "source": "pc487/blender/cousin_player.py",
+  "meshes": {
+    "Cousin_Body": {
+      "tris_before": 98096,
+      "tris_after": 9499,
+      "materials": 12
+    },
+    "Cousin_Clothes": {
+      "tris_before": 16563,
+      "tris_after": 8500,
+      "materials": 8
+    },
+    "Cousin_Hair": {
+      "tris_before": 64940,
+      "tris_after": 14500,
+      "materials": 2
+    },
+    "Cousin_Pistol": {
+      "tris_before": 1836,
+      "tris_after": 1200,
+      "materials": 2
+    }
+  },
+  "total_tris": 33699,
+  "bones": [
+    "hips",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upperArmL",
+    "forearmL",
+    "handL",
+    "upperArmR",
+    "forearmR",
+    "handR",
+    "thighL",
+    "shinL",
+    "footL",
+    "thighR",
+    "shinR",
+    "footR"
+  ],
+  "rest_pose": "hero stance (left arm extended holding pistol); bind T/A-pose before gameplay animation"
+}
