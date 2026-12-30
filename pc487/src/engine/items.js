@@ -663,7 +663,7 @@ function createAkPickup(scene, position) {
 export function createEquippedAkMesh(scene) {
     const mesh = createAk47Mesh(scene, "equippedAk");
     mesh.scaling.setAll(0.46);
-    mesh.rotation.x = BABYLON.Tools.ToRadians(90);
+    mesh.rotation.x = BABYLON.Tools.ToRadians(-90);
     return mesh;
 }
 

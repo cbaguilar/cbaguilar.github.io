@@ -156,6 +156,8 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
             mesh.rotation.y = 0;
             mesh.metadata.verticalVelocity = 0;
             mesh.metadata.grounded = true;
+            mesh.metadata.airBlend = 0;
+            mesh.metadata.landBlend = 0;
             movement.copyFromFloats(0, 0, 0);
             desiredDirection.copyFromFloats(0, 0, 0);
             input.setCrouch(false);
@@ -339,6 +341,8 @@ function createBlockHumanoid(scene, parent, camera) {
         handBone: playerRig.bones.handR,
         buttJigglePivot: null,
         buttMotion: { pitch: 0, roll: 0, pitchVelocity: 0, rollVelocity: 0 },
+        airBlend: 0,
+        landBlend: 0,
         rightHandSocket,
         viewmodelRoot,
         viewmodelMesh: null,
@@ -441,7 +445,7 @@ function equipItem({ scene, playerModel, itemId }) {
     item.position.set(
         itemId === "pistol" ? 0.0 : 0.02,
         itemId === "rock" ? -0.34 : itemId === "pistol" ? -0.07 : -0.04,
-        itemId === "rock" ? 0.08 : itemId === "pistol" ? 0.085 : 0.16,
+        itemId === "rock" ? 0.08 : itemId === "pistol" ? 0.085 : itemId === "ak" ? 0.1 : 0.16,
     );
     item.rotation.y = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 4 : -18);
     item.rotation.z = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 0 : -32);
@@ -653,9 +657,14 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
     mesh.position.x = resolvedPosition.x;
     mesh.position.z = resolvedPosition.z;
     const groundHeight = terrainWorld?.getHeightAt(mesh.position) ?? 0;
-    mesh.position.y += mesh.metadata.verticalVelocity * deltaSeconds;
+    const fallVelocity = mesh.metadata.verticalVelocity;
+    mesh.position.y += fallVelocity * deltaSeconds;
     const floorY = PLAYER_HALF_HEIGHT + groundHeight;
     if (mesh.position.y <= floorY) {
+        if (!wasGrounded && fallVelocity < -2.4) {
+            const impact = clamp(-fallVelocity / JUMP_SPEED, 0.35, 1.15);
+            mesh.metadata.landBlend = Math.max(mesh.metadata.landBlend ?? 0, impact);
+        }
         mesh.position.y = floorY;
         mesh.metadata.verticalVelocity = 0;
         mesh.metadata.grounded = true;
@@ -731,6 +740,8 @@ function applyCutscenePose(mesh, poseName) {
         playerModel.aimBlend = 0;
         playerModel.aimPitch = 0;
         playerModel.aimPitchTarget = 0;
+        playerModel.airBlend = 0;
+        playerModel.landBlend = 0;
     }
 
     const controller = playerModel?.controller;
@@ -797,6 +808,13 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     if (playerModel.importedModelRoot) {
         playerModel.importedModelRoot.scaling.y = 1 - 0.24 * crouch;
     }
+
+    // Jump/landing blend weights are updated even while the body is hidden so state stays in sync.
+    const airTarget = grounded ? 0 : 1;
+    playerModel.airBlend = (playerModel.airBlend ?? 0) + (airTarget - (playerModel.airBlend ?? 0)) * (1 - Math.exp(-14 * deltaSeconds));
+    if (playerModel.airBlend < 0.001) playerModel.airBlend = 0;
+    playerModel.landBlend = (playerModel.landBlend ?? 0) * Math.exp(-7.5 * deltaSeconds);
+    if (playerModel.landBlend < 0.002) playerModel.landBlend = 0;
 
     if (!playerModel.fallbackModel.isEnabled()) {
         return;
@@ -868,6 +886,40 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         rightArmZ += 0.045 * idleWeight;
     }
 
+    const air = playerModel.airBlend ?? 0;
+    const land = playerModel.landBlend ?? 0;
+    const verticalVelocity = playerModel.verticalVelocity ?? 0;
+    const vyNorm = clamp(verticalVelocity / JUMP_SPEED, -1.3, 1.3);
+    const rise = clamp(vyNorm, 0, 1);
+    const fall = clamp(-vyNorm, 0, 1.2);
+    const rawTuck = clamp(1 - Math.abs(vyNorm) / 0.55, 0, 1);
+    const tuck = rawTuck * rawTuck * (3 - 2 * rawTuck);
+    const armAimGuard = Math.max(playerModel.aimBlend ?? 0, playerModel.shootBlend ?? 0);
+
+    if (air > 0.001) {
+        torsoX += (-0.09 * rise - 0.18 * tuck + 0.05 * fall) * air;
+        const armWeight = air * (1 - armAimGuard * 0.8);
+        if (armWeight > 0.001) {
+            // Keep the weapon hand tucked in while the free arm opens for balance.
+            const rightJumpX = -0.34 - tuck * 0.22 - rise * 0.10;
+            const leftJumpX = -0.30 - tuck * 0.36 - fall * 0.28;
+            rightArmX = lerp(rightArmX, rightJumpX, armWeight);
+            rightArmZ = lerp(rightArmZ, 0.22 + fall * 0.10, armWeight);
+            leftArmX = lerp(leftArmX, leftJumpX, armWeight);
+            leftArmZ = lerp(leftArmZ, -0.36 - fall * 0.30, armWeight);
+        }
+    }
+    if (land > 0.001) {
+        torsoX -= 0.22 * land;
+        const armLand = land * (1 - armAimGuard * 0.85);
+        if (armLand > 0.001) {
+            leftArmX += 0.12 * armLand;
+            rightArmX += 0.10 * armLand;
+            leftArmZ -= 0.20 * armLand;
+            rightArmZ += 0.16 * armLand;
+        }
+    }
+
     if (playerModel.usesImportedSkeleton || playerModel.usesCousinSkeleton) {
         playerModel.fallbackModel.scaling.y = 1;
         playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob * 0.55;
@@ -894,14 +946,56 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     const crouchThigh = crouch * 0.95;
     const crouchShin = crouch * 1.65;
     const crouchFoot = crouch * 0.62;
-    controller.add("thighL", leftLegX + crouchThigh, 0, -0.14 * crouch);
-    controller.add("thighR", rightLegX + crouchThigh, 0, 0.14 * crouch);
-    controller.add("shinL", Math.max(0, -stride) * 0.75 + crouchShin, 0, 0);
-    controller.add("shinR", Math.max(0, -counterStride) * 0.75 + crouchShin, 0, 0);
-    controller.add("footL", crouchFoot - Math.max(0, stride) * 0.2, 0, 0);
-    controller.add("footR", crouchFoot - Math.max(0, counterStride) * 0.2, 0, 0);
+    let thighLX = leftLegX + crouchThigh;
+    let thighRX = rightLegX + crouchThigh;
+    let shinLX = Math.max(0, -stride) * 0.75 + crouchShin;
+    let shinRX = Math.max(0, -counterStride) * 0.75 + crouchShin;
+    let footLX = crouchFoot - Math.max(0, stride) * 0.2;
+    let footRX = crouchFoot - Math.max(0, counterStride) * 0.2;
+    let thighLZ = -0.14 * crouch;
+    let thighRZ = 0.14 * crouch;
+
+    if (air > 0.001) {
+        const airThighL = 0.30 + tuck * 0.46 + rise * 0.10 - fall * 0.10 + tuck * 0.08;
+        const airThighR = 0.30 + tuck * 0.46 + rise * 0.10 - fall * 0.10 - tuck * 0.05;
+        const airShinL = 0.46 + tuck * 0.82 - fall * 0.14;
+        const airShinR = 0.46 + tuck * 0.82 - fall * 0.14 - tuck * 0.04;
+        const airFoot = -0.16 - tuck * 0.16 - rise * 0.06;
+        thighLX = lerp(thighLX, airThighL, air);
+        thighRX = lerp(thighRX, airThighR, air);
+        shinLX = lerp(shinLX, airShinL, air);
+        shinRX = lerp(shinRX, airShinR, air);
+        footLX = lerp(footLX, airFoot, air);
+        footRX = lerp(footRX, airFoot, air);
+        thighLZ = lerp(thighLZ, -0.06, air);
+        thighRZ = lerp(thighRZ, 0.06, air);
+    }
+    if (land > 0.001) {
+        thighLX += 0.55 * land;
+        thighRX += 0.55 * land;
+        shinLX += 0.95 * land;
+        shinRX += 0.95 * land;
+        footLX += 0.42 * land;
+        footRX += 0.42 * land;
+        thighLZ -= 0.05 * land;
+        thighRZ += 0.05 * land;
+    }
+    controller.add("thighL", thighLX, 0, thighLZ);
+    controller.add("thighR", thighRX, 0, thighRZ);
+    controller.add("shinL", shinLX, 0, 0);
+    controller.add("shinR", shinRX, 0, 0);
+    controller.add("footL", footLX, 0, 0);
+    controller.add("footR", footRX, 0, 0);
+
+    // Relax the weapon wrist so the hand follows the pistol instead of bending back,
+    // and bring the support hand in under the grip while aiming.
+    const aimNow = playerModel.aimBlend ?? 0;
+    const shootNow = playerModel.shootBlend ?? 0;
+    controller.add("handR", shootNow * 0.24 + aimNow * 0.44, 0, 0);
+    controller.add("handL", aimNow * 0.36, 0, 0);
+
     if (playerModel.usesImportedSkeleton || playerModel.usesCousinSkeleton) {
-        controller.setHipsDrop?.(-0.27 * crouch);
+        controller.setHipsDrop?.(-0.27 * crouch - 0.24 * land);
     }
     controller.flushPose(0);
 }
