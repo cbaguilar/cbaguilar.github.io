@@ -669,8 +669,8 @@ export function createEquippedAkMesh(scene) {
 
 export function createEquippedGunMesh(scene) {
     const mesh = createGunMesh(scene, "equippedPistol");
-    mesh.scaling.setAll(0.72);
-    mesh.rotation.x = BABYLON.Tools.ToRadians(90);
+    mesh.scaling.setAll(0.32);
+    mesh.rotation.x = BABYLON.Tools.ToRadians(-90);
     return mesh;
 }
 

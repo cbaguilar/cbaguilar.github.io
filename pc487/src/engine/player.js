@@ -8,6 +8,7 @@ import { getAimTarget, isAiming } from "./aiming.js";
 import { GAMEPAD_BUTTONS, consumeGamepadButton, getGamepadMoveInput, isGamepadButtonDown } from "./gamepad.js";
 import { getMobileMoveInput } from "./mobileInput.js";
 import { createRiggedHumanoid } from "./rigged.js";
+import { loadCousinPlayerModel } from "./cousinPlayerModel.js";
 
 const PLAYER_HEIGHT = 2;
 const PLAYER_HALF_HEIGHT = PLAYER_HEIGHT / 2;
@@ -42,6 +43,9 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
 
     mesh.position.set(0, PLAYER_HALF_HEIGHT, 0);
     loadPlayerModel(scene, mesh);
+    loadCousinPlayerModel(scene, mesh).catch((error) => {
+        console.warn("Cousin player GLB failed to load; keeping procedural player.", error);
+    });
 
     const socketObserver = scene.onAfterRenderObservable.add(() => {
         updatePlayerHandSocket(mesh);
@@ -375,17 +379,23 @@ function syncPlayerVisuals(playerMeshOrModel) {
 
 function updatePlayerHandSocket(playerMesh) {
     const model = playerMesh.metadata;
-    if (!model?.rightHandSocket || !model.handBone || !model.root?.isEnabled()) {
+    if (!model?.rightHandSocket || !model.root?.isEnabled()) {
         return;
     }
-    const bone = model.handBone.getAbsolutePosition();
-    const root = model.root;
-    model.rightHandSocket.position.set(
-        root.position.x + bone.x * root.scaling.x,
-        root.position.y + bone.y * root.scaling.y,
-        root.position.z + bone.z * root.scaling.z,
-    );
-    model.rightHandSocket.rotation.x = model.socketPitch;
+    if (typeof model.updateHandSocket === "function") {
+        model.updateHandSocket(playerMesh);
+    } else if (model.handBone) {
+        const bone = model.handBone.getAbsolutePosition();
+        const root = model.root;
+        model.rightHandSocket.position.set(
+            root.position.x + bone.x * root.scaling.x,
+            root.position.y + bone.y * root.scaling.y,
+            root.position.z + bone.z * root.scaling.z,
+        );
+        model.rightHandSocket.rotation.x = model.socketPitch;
+    } else {
+        return;
+    }
 
     if (model.viewmodelRoot?.isEnabled()) {
         const recoil = model.recoil ?? 0;
@@ -424,7 +434,11 @@ function equipItem({ scene, playerModel, itemId }) {
 
     const item = createEquippedItemMesh(scene, itemId);
     item.parent = playerModel.rightHandSocket;
-    item.position.set(0.02, itemId === "rock" ? -0.34 : -0.04, itemId === "rock" ? 0.08 : 0.16);
+    item.position.set(
+        itemId === "pistol" ? 0.0 : 0.02,
+        itemId === "rock" ? -0.34 : itemId === "pistol" ? -0.07 : -0.04,
+        itemId === "rock" ? 0.08 : itemId === "pistol" ? 0.085 : 0.16,
+    );
     item.rotation.y = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 4 : -18);
     item.rotation.z = BABYLON.Tools.ToRadians(itemId === "pistol" || itemId === "ak" ? 0 : -32);
     playerModel.equippedMesh = item;
@@ -802,7 +816,7 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     const bob = Math.abs(Math.sin(playerModel.walkTime)) * 0.05 * moveAmount;
     const lean = -0.12 * moveAmount;
 
-    let torsoX = lean + crouch * 0.15;
+    let torsoX = lean - crouch * 0.2;
     let leftArmX = counterStride * 0.65;
     let rightArmX = stride * 0.65;
     let leftArmZ = 0;
@@ -839,7 +853,7 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         rightArmZ = lerp(rightArmZ, -0.1, aimBlend);
         leftArmX = lerp(leftArmX, -1.34 - pitch * 0.45 - recoil * 0.08 + sway * 0.8, aimBlend);
         leftArmZ = lerp(leftArmZ, 0.16, aimBlend);
-        torsoX = lerp(torsoX, -0.04 + pitch * 0.16 - recoil * 0.05 + crouch * 0.12, aimBlend);
+        torsoX = lerp(torsoX, -0.04 + pitch * 0.16 - recoil * 0.05 - crouch * 0.12, aimBlend);
     }
 
     if (idleWeight > 0.001) {
@@ -850,8 +864,13 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         rightArmZ += 0.045 * idleWeight;
     }
 
-    playerModel.fallbackModel.scaling.y = 1 - 0.34 * crouch;
-    playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob - 0.05 * crouch + (breathe * 0.005 + sway * 0.003) * idleWeight;
+    if (playerModel.usesCousinSkeleton) {
+        playerModel.fallbackModel.scaling.y = 1;
+        playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob * 0.55;
+    } else {
+        playerModel.fallbackModel.scaling.y = 1 - 0.34 * crouch;
+        playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob - 0.05 * crouch + (breathe * 0.005 + sway * 0.003) * idleWeight;
+    }
     playerModel.socketPitch = rightArmX;
 
     const controller = playerModel.controller;
@@ -868,12 +887,18 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     const elbowBendR = 0.16 + Math.max(0, -rightArmX) * 0.42;
     controller.add("forearmL", -elbowBendL, 0, -leftArmZ * 0.4);
     controller.add("forearmR", -elbowBendR, 0, -rightArmZ * 0.4);
-    controller.add("thighL", leftLegX, 0, -0.1 * crouch);
-    controller.add("thighR", rightLegX, 0, 0.1 * crouch);
-    controller.add("shinL", Math.max(0, -stride) * 0.75 + crouch * 1.15, 0, 0);
-    controller.add("shinR", Math.max(0, -counterStride) * 0.75 + crouch * 1.15, 0, 0);
-    controller.add("footL", -crouch * 0.35 - Math.max(0, stride) * 0.2, 0, 0);
-    controller.add("footR", -crouch * 0.35 - Math.max(0, counterStride) * 0.2, 0, 0);
+    const crouchThigh = crouch * 0.95;
+    const crouchShin = crouch * 1.65;
+    const crouchFoot = crouch * 0.62;
+    controller.add("thighL", leftLegX + crouchThigh, 0, -0.14 * crouch);
+    controller.add("thighR", rightLegX + crouchThigh, 0, 0.14 * crouch);
+    controller.add("shinL", Math.max(0, -stride) * 0.75 + crouchShin, 0, 0);
+    controller.add("shinR", Math.max(0, -counterStride) * 0.75 + crouchShin, 0, 0);
+    controller.add("footL", crouchFoot - Math.max(0, stride) * 0.2, 0, 0);
+    controller.add("footR", crouchFoot - Math.max(0, counterStride) * 0.2, 0, 0);
+    if (playerModel.usesCousinSkeleton) {
+        controller.setHipsDrop?.(-0.27 * crouch);
+    }
     controller.flushPose(0);
 }
 

@@ -1330,7 +1330,7 @@ def export_character_glb():
     print("CONSOLIDATE GROUPS:", {k: len(v) for k, v in groups.items()})
 
     def activate(obj, selected=None):
-        for o in bpy.context.view_layer.objects:
+        for o in bpy.context.scene.objects:
             try:
                 o.select_set(False)
             except Exception:
@@ -1341,36 +1341,85 @@ def export_character_glb():
         obj.select_set(True)
         bpy.context.view_layer.objects.active = obj
 
-    targets = {"Cousin_Body": 9500, "Cousin_Clothes": 8500, "Cousin_Hair": 14500, "Cousin_Pistol": 1200}
-    results = {}
+    # -------- A-pose: pose the armature, bake deformation into every character mesh, apply pose as rest
+    bpy.context.view_layer.update()
+    activate(RIG_OBJECT)
+    bpy.ops.object.mode_set(mode="POSE")
+
+    def aim_pose_bone(name, target_dir):
+        bpy.context.view_layer.update()
+        pb = RIG_OBJECT.pose.bones[name]
+        current = (pb.tail - pb.head)
+        if current.length < 1e-6:
+            return
+        target = Vector(target_dir).normalized()
+        q = current.normalized().rotation_difference(target)
+        head = pb.head.copy()
+        pb.matrix = Matrix.Translation(head) @ q.to_matrix().to_4x4() @ Matrix.Translation(-head) @ pb.matrix
+        bpy.context.view_layer.update()
+
+    # relaxed A-pose: arms down, slightly out and slightly bent, hands relaxed at the sides
+    aim_pose_bone("upperArmL", (0.32, -0.02, -0.947))
+    aim_pose_bone("forearmL", (0.12, -0.14, -0.983))
+    aim_pose_bone("handL", (0.05, -0.16, -0.986))
+    aim_pose_bone("upperArmR", (-0.32, -0.02, -0.947))
+    aim_pose_bone("forearmR", (-0.12, -0.14, -0.983))
+    aim_pose_bone("handR", (-0.05, -0.16, -0.986))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.update()
+
+    # bake current pose by applying the armature modifier on every character mesh
+    for obj in char_meshes:
+        for mod in list(obj.modifiers):
+            if mod.type != "ARMATURE":
+                activate(obj)
+                try:
+                    bpy.ops.object.modifier_apply(modifier=mod.name)
+                except Exception as exc:
+                    print("modifier apply skip", obj.name, exc)
+        for mod in list(obj.modifiers):
+            if mod.type == "ARMATURE":
+                activate(obj)
+                try:
+                    bpy.ops.object.modifier_apply(modifier=mod.name)
+                except Exception as exc:
+                    print("armature bake skip", obj.name, exc)
+                    obj.modifiers.remove(mod)
+        if obj.parent:
+            activate(obj)
+            bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+        activate(obj)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+    # make the A-pose the new rest pose of the armature
+    bpy.context.view_layer.update()
+    activate(RIG_OBJECT)
+    bpy.ops.object.mode_set(mode="POSE")
+    try:
+        bpy.ops.pose.armature_apply(selected=False)
+    except Exception as exc:
+        print("armature_apply failed", exc)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.update()
+    for pb in RIG_OBJECT.pose.bones:
+        pb.location = (0.0, 0.0, 0.0)
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+        pb.scale = (1.0, 1.0, 1.0)
+    bpy.context.view_layer.update()
+
+    # -------- join, decimate, merge to 2 skinned meshes
+    targets = {"Cousin_Body": 8500, "Cousin_Clothes": 7000, "Cousin_Hair": 10000, "Cousin_Pistol": 1000}
+    group_objs = {}
 
     for group_name, objs in groups.items():
         if not objs:
             continue
-        # apply non-armature modifiers, detach from rig, bake transforms
-        for obj in objs:
-            for mod in list(obj.modifiers):
-                if mod.type != "ARMATURE":
-                    activate(obj)
-                    try:
-                        bpy.ops.object.modifier_apply(modifier=mod.name)
-                    except Exception as exc:
-                        print("modifier apply skip", obj.name, exc)
-            for mod in list(obj.modifiers):
-                if mod.type == "ARMATURE":
-                    obj.modifiers.remove(mod)
-            if obj.parent:
-                activate(obj)
-                bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
-            activate(obj)
-            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        # join
         activate(objs[0], objs)
         bpy.ops.object.join()
         merged = bpy.context.view_layer.objects.active
         merged.name = group_name
         merged.data.name = group_name
-        # clean duplicate material slots if any
         try:
             activate(merged)
             bpy.ops.object.material_slot_remove_unused()
@@ -1391,17 +1440,92 @@ def export_character_glb():
             except Exception as exc:
                 print("decimate failed", group_name, exc)
         merged.data.calc_loop_triangles()
-        after_tris = len(merged.data.loop_triangles)
-        set_smooth(merged, True)
-        merged.parent = RIG_OBJECT
-        merged.matrix_parent_inverse = Matrix.Identity(4)
-        mod = merged.modifiers.new("CousinArmature", "ARMATURE")
+        print("MERGED", group_name, before_tris, "->", len(merged.data.loop_triangles), "tris")
+        group_objs[group_name] = merged
+
+    # join Body + Clothes + Hair into one Character mesh
+    parts = [group_objs[k] for k in ("Cousin_Body", "Cousin_Clothes", "Cousin_Hair") if k in group_objs]
+    character = parts[0]
+    if len(parts) > 1:
+        activate(character, parts)
+        bpy.ops.object.join()
+        character = bpy.context.view_layer.objects.active
+    character.name = "Cousin_Character"
+    character.data.name = "Cousin_Character"
+    pistol = group_objs.get("Cousin_Pistol")
+    if pistol:
+        pistol.name = "Cousin_Pistol"
+        pistol.data.name = "Cousin_Pistol"
+
+    # -------- bake material colors into COLOR_0 vertex colors and collapse to 1 material per mesh
+    def bake_vertex_colors(obj, mat_name, roughness, metallic):
+        mesh = obj.data
+        source_mats = list(mesh.materials)
+        palette = []
+        for mat in source_mats:
+            base = (0.65, 0.65, 0.65, 1.0)
+            try:
+                bsdf = mat.node_tree.nodes.get("Principled BSDF")
+                if bsdf and "Base Color" in bsdf.inputs:
+                    base = tuple(bsdf.inputs["Base Color"].default_value)
+            except Exception:
+                pass
+            palette.append(base)
+        attr = mesh.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
+        for poly in mesh.polygons:
+            mi = min(max(0, poly.material_index), len(palette) - 1) if palette else 0
+            c = palette[mi] if palette else (0.65, 0.65, 0.65, 1.0)
+            for li in poly.loop_indices:
+                attr.data[li].color = (c[0], c[1], c[2], 1.0)
+        try:
+            mesh.color_attributes.active_color_name = "Col"
+            mesh.color_attributes.render_color_index = list(mesh.color_attributes.keys()).index("Col")
+        except Exception:
+            pass
+        new_mat = bpy.data.materials.new(mat_name)
+        new_mat.use_nodes = True
+        nt = new_mat.node_tree
+        bsdf = nt.nodes.get("Principled BSDF")
+        bsdf.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+        bsdf.inputs["Roughness"].default_value = roughness
+        bsdf.inputs["Metallic"].default_value = metallic
+        try:
+            bsdf.inputs["Coat Weight"].default_value = 0.0
+        except Exception:
+            pass
+        vc = nt.nodes.new("ShaderNodeVertexColor")
+        vc.layer_name = "Col"
+        nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
+        mesh.materials.clear()
+        mesh.materials.append(new_mat)
+        for p in mesh.polygons:
+            p.material_index = 0
+            p.use_smooth = True
+        mesh.update()
+        return len(palette)
+
+    mat_counts = {}
+    mat_counts["Cousin_Character"] = bake_vertex_colors(character, "Cousin_CharacterMat", 0.64, 0.04)
+    if pistol:
+        mat_counts["Cousin_Pistol"] = bake_vertex_colors(pistol, "Cousin_PistolMat", 0.4, 0.35)
+
+    # parent + armature modifier
+    for obj in [character] + ([pistol] if pistol else []):
+        obj.parent = RIG_OBJECT
+        obj.matrix_parent_inverse = Matrix.Identity(4)
+        mod = obj.modifiers.new("CousinArmature", "ARMATURE")
         mod.object = RIG_OBJECT
         mod.use_vertex_groups = True
-        results[group_name] = {"tris_before": before_tris, "tris_after": after_tris, "materials": len(merged.data.materials)}
-        print("MERGED", group_name, before_tris, "->", after_tris, "tris,", len(merged.data.materials), "materials")
+        obj.data.calc_loop_triangles()
+    results = {}
+    for obj in [character] + ([pistol] if pistol else []):
+        results[obj.name] = {
+            "tris": len(obj.data.loop_triangles),
+            "material_slots": len(obj.data.materials),
+            "source_materials_baked": mat_counts.get(obj.name, 0),
+        }
+    print("FINAL MESHES:", results)
 
-    # hide / remove nothing else from the consolidated scene; save a game-ready .blend before export
     bpy.context.view_layer.update()
     try:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SCRIPT_DIR, "cousin_player_game.blend"))
@@ -1411,8 +1535,8 @@ def export_character_glb():
     for obj in scene.objects:
         obj.select_set(False)
     RIG_OBJECT.select_set(True)
-    for name in results:
-        bpy.data.objects[name].select_set(True)
+    for obj in [character] + ([pistol] if pistol else []):
+        obj.select_set(True)
     bpy.context.view_layer.objects.active = RIG_OBJECT
     bpy.context.view_layer.update()
     kwargs = dict(
@@ -1427,21 +1551,26 @@ def export_character_glb():
         export_cameras=False,
         export_lights=False,
         export_texcoords=False,
+        export_vertex_color="ACTIVE",
+        export_active_vertex_color_when_no_material=True,
+        export_all_vertex_colors=False,
     )
     try:
         bpy.ops.export_scene.gltf(**kwargs)
     except TypeError as exc:
         print("glTF export fallback:", exc)
-        for k in ("export_texcoords", "export_skins", "export_animations"):
+        for k in ("export_texcoords", "export_all_vertex_colors", "export_vertex_color", "export_active_vertex_color_when_no_material"):
             kwargs.pop(k, None)
         bpy.ops.export_scene.gltf(**kwargs)
 
     meta = {
         "source": "pc487/blender/cousin_player.py",
         "meshes": results,
-        "total_tris": sum(v["tris_after"] for v in results.values()),
+        "total_tris": sum(v["tris"] for v in results.values()),
         "bones": [b.name for b in RIG_OBJECT.data.bones],
-        "rest_pose": "hero stance (left arm extended holding pistol); bind T/A-pose before gameplay animation",
+        "rest_pose": "A-pose",
+        "skeleton": "CousinPlayerRig",
+        "materials": "1 vertex-colored material per mesh (COLOR_0)",
     }
     with open(meta_path, "w", encoding="utf-8") as fh:
         json.dump(meta, fh, indent=2)

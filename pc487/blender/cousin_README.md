@@ -8,7 +8,7 @@
 - black crew-neck tee with white script **Dirtbags** chest print, underline and LB monogram
 - light-blue loose straight jeans with cuffs and side seams
 - black stripe sneakers with off-white soles
-- silver pistol in his extended left hand, right hand resting at the pocket
+- silver pistol prop in the hero render (gameplay uses PC487's equipped weapons in his right hand)
 - black/gold square smartwatch on the left wrist, small dark ink mark on right bicep
 
 Studio set: warm plaster wall, wood floor, pink arched botanical wall panel, large potted plant, soft
@@ -39,20 +39,23 @@ head, upperArmL/R, forearmL/R, handL/R, thighL/R, shinL/R, footL/R) matching the
 ~/.local/bin/blender -b --python pc487/blender/cousin_player.py -- --export-glb
 ```
 
-This consolidates the 625 source parts into **4 compact skinned meshes sharing one skeleton**:
+This poses the armature into a relaxed A-pose, bakes it as the new rest pose, decimates, and
+consolidates the 625 source parts into **2 compact skinned meshes sharing one skeleton**:
 
-| Mesh | Parts | Tris |
-| --- | --- | --- |
-| `Cousin_Body` | head/face/eyes/lips/ears/neck/arms/hands/watch/tattoo | 9,499 |
-| `Cousin_Clothes` | Dirtbags tee + print, jeans, seams, sneakers | 8,500 |
-| `Cousin_Hair` | curls/clumps, faded sides, brows, mustache, goatee | 14,500 |
-| `Cousin_Pistol` | silver pistol | 1,200 |
+| Mesh | Parts | Tris | Material |
+| --- | --- | --- | --- |
+| `Cousin_Character` | head/face/hair/beard, tee + Dirtbags print, jeans, sneakers, arms/hands/watch/tattoo | 25,499 | 1 vertex-colored PBR material |
+| `Cousin_Pistol` | silver pistol prop (hidden in gameplay; weapon meshes come from PC487) | 1,000 | 1 vertex-colored PBR material |
 
-Total ~33.7k tris, 1.1 MB GLB, 22 nodes, 4 meshes, 1 skin with 17 joints.
+Total ~26.5k tris, 967 KB GLB, 20 nodes, 2 meshes / 2 primitives, 1 skin with 17 joints,
+`COLOR_0` vertex colors baked from 24 source materials.
 
 - `pc487/assets/models/cousin_player.glb`
 - `pc487/assets/models/cousin_player.meta.json`
 - `pc487/blender/cousin_player_game.blend` — consolidated game-ready scene
 
-The bind pose is the hero stance (left arm extended holding the pistol); re-bind in an A/T-pose
-before driving it from the PC487 gameplay animation/ragdoll controller.
+The rest/bind pose is an A-pose with all 17 bone names matching `pc487/src/engine/rigged.js`.
+At runtime `pc487/src/engine/cousinPlayerModel.js` loads the GLB as the player character,
+synchronizes the skeleton with `player.js` procedural idle/walk/shoot/aim/crouch/FP animations,
+and swaps the weapon socket to the cousin's right hand. The procedural rigged humanoid remains
+as a fallback if the GLB fails to load.
