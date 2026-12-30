@@ -36,6 +36,9 @@ export function createGui2d(sceneState) {
         if (sceneState.cutsceneSystem?.active) {
             return;
         }
+        if (sceneState.playerController?.isDead) {
+            return;
+        }
 
         drawReticle(ctx, sceneState, width, height);
         drawPlayerHealth(ctx, sceneState, width, height);

@@ -695,3 +695,115 @@ h1 {
         height: 100vh;
     }
 }
+
+
+#wasted-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: clamp(72px, 14vh, 132px) 24px 24px;
+    text-align: center;
+    background:
+        radial-gradient(ellipse at center, rgb(92 12 8 / 18%) 0%, rgb(18 4 4 / 48%) 48%, rgb(0 0 0 / 90%) 100%),
+        linear-gradient(180deg, rgb(42 5 4 / 28%), rgb(0 0 0 / 34%));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 280ms ease, visibility 280ms ease;
+}
+
+#game-shell.is-wasted #wasted-screen {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+#wasted-screen::before,
+#wasted-screen::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: clamp(24px, 6.5vh, 58px);
+    background: #050505;
+    transform: scaleY(0);
+    transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#wasted-screen::before {
+    top: 0;
+    transform-origin: top;
+}
+
+#wasted-screen::after {
+    bottom: 0;
+    transform-origin: bottom;
+}
+
+#game-shell.is-wasted #wasted-screen::before,
+#game-shell.is-wasted #wasted-screen::after {
+    transform: scaleY(1);
+}
+
+.wasted-title {
+    margin: 0;
+    color: #f7f1e4;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(3.2rem, 12vw, 8rem);
+    font-weight: 900;
+    line-height: 0.9;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    text-shadow:
+        0 0 28px rgb(255 52 34 / 55%),
+        0 5px 0 rgb(0 0 0 / 65%),
+        0 12px 32px rgb(0 0 0 / 75%);
+    opacity: 0;
+    transform: scale(1.22) rotate(-2deg);
+    transition:
+        transform 380ms cubic-bezier(0.16, 1.3, 0.3, 1) 80ms,
+        opacity 240ms ease 60ms;
+}
+
+#game-shell.is-wasted .wasted-title {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+}
+
+.wasted-subtitle {
+    margin: 6px 0 0;
+    color: rgb(245 240 232 / 78%);
+    font-size: clamp(0.82rem, 1.8vw, 1rem);
+    font-weight: 800;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 300ms ease 260ms;
+}
+
+#game-shell.is-wasted .wasted-subtitle {
+    opacity: 1;
+    animation: wastedPulse 1.1s ease-in-out 300ms infinite;
+}
+
+@keyframes wastedPulse {
+    0%,
+    100% {
+        opacity: 0.5;
+    }
+    50% {
+        opacity: 1;
+    }
+}
+
+#game-shell.is-wasted #hud,
+#game-shell.is-wasted #mobile-controls,
+#game-shell.is-wasted #aim-reticle,
+#game-shell.is-wasted #gui-2d {
+    display: none;
+}

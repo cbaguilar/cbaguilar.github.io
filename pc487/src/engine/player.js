@@ -26,6 +26,8 @@ const PLAYER_MAX_HEALTH = 100;
 const DAMAGE_GRACE_SECONDS = 0.16;
 const CROUCH_SPEED = 5.6;
 const CROUCH_HEIGHT = 1.25;
+const DEATH_DURATION = 3.4;
+const RESPAWN_GRACE_SECONDS = 1.4;
 
 const PLAYER_CHARACTERS = [
     {
@@ -211,7 +213,125 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
             input.toggleCrouch();
         }
         updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movement, desiredDirection, active, controlsEnabled, noclip, deltaSeconds, firstPerson });
+        if (mesh.metadata.deathRespawn) {
+            respawnFromDeath();
+        }
     });
+
+    function startPlayerDeath(sourcePosition = null) {
+        const previousControlsEnabled = controlsEnabled;
+        let dx = 0;
+        let dz = 0;
+        if (sourcePosition && Number.isFinite(sourcePosition.x) && Number.isFinite(sourcePosition.z)) {
+            dx = mesh.position.x - sourcePosition.x;
+            dz = mesh.position.z - sourcePosition.z;
+        }
+        if (Math.hypot(dx, dz) < 0.01) {
+            dx = -Math.sin(mesh.rotation.y);
+            dz = -Math.cos(mesh.rotation.y);
+        }
+        const dirLength = Math.hypot(dx, dz) || 1;
+        dx /= dirLength;
+        dz /= dirLength;
+        const jitter = (Math.random() - 0.5) * 0.3;
+        const dirX = dx * Math.cos(jitter) - dz * Math.sin(jitter);
+        const dirZ = dx * Math.sin(jitter) + dz * Math.cos(jitter);
+        const yaw = mesh.rotation.y;
+        const fx = Math.sin(yaw);
+        const fz = Math.cos(yaw);
+        const rx = Math.cos(yaw);
+        const rz = -Math.sin(yaw);
+        const forwardComponent = dirX * fx + dirZ * fz;
+        const rightComponent = dirX * rx + dirZ * rz;
+
+        controlsEnabled = false;
+        mesh.metadata.controlsEnabled = false;
+        if (firstPerson) {
+            firstPerson = false;
+            mesh.metadata.firstPerson = false;
+        }
+        delete mesh.metadata.deathRespawn;
+        const visualRoot = mesh.metadata.root ?? mesh.metadata.fallbackModel ?? null;
+        const state = {
+            time: 0,
+            duration: DEATH_DURATION,
+            dirX,
+            dirZ,
+            fallPitch: -forwardComponent * 1.42,
+            fallRoll: -rightComponent * 1.3,
+            fall: 0,
+            fallVel: 0,
+            vx: dirX * 2.4,
+            vz: dirZ * 2.4,
+            yawSpin: (Math.random() - 0.5) * 1.1,
+            phase: Math.random() * Math.PI * 2,
+            previousControlsEnabled,
+            visualRoot,
+            baseRotation: visualRoot ? { x: visualRoot.rotation.x, y: visualRoot.rotation.y, z: visualRoot.rotation.z } : { x: 0, y: 0, z: 0 },
+            baseY: visualRoot?.position?.y ?? -PLAYER_HALF_HEIGHT,
+            baseScaleY: visualRoot?.scaling?.y ?? 1,
+            cameraStarted: false,
+        };
+        mesh.metadata.death = state;
+        mesh.metadata.airBlend = 0;
+        mesh.metadata.landBlend = 0;
+        mesh.metadata.shootPoseTime = 0;
+        mesh.metadata.recoil = 0;
+        syncPlayerVisuals(mesh);
+        mesh.metadata.equippedMesh?.setEnabled?.(false);
+    }
+
+    function respawnFromDeath() {
+        const state = mesh.metadata.death;
+        delete mesh.metadata.deathRespawn;
+        if (!state) {
+            return;
+        }
+        mesh.metadata.death = null;
+        health = PLAYER_MAX_HEALTH;
+        damageFlash = 0;
+        damageGrace = RESPAWN_GRACE_SECONDS;
+        controlsEnabled = state.previousControlsEnabled ?? true;
+        mesh.metadata.controlsEnabled = controlsEnabled;
+        firstPerson = false;
+        mesh.metadata.firstPerson = false;
+        mesh.position.set(0, PLAYER_HALF_HEIGHT, 0);
+        mesh.rotation.set(0, 0, 0);
+        mesh.metadata.verticalVelocity = 0;
+        mesh.metadata.grounded = true;
+        mesh.metadata.airBlend = 0;
+        mesh.metadata.landBlend = 0;
+        mesh.metadata.shootBlend = 0;
+        mesh.metadata.aimBlend = 0;
+        mesh.metadata.aimPitch = 0;
+        mesh.metadata.aimPitchTarget = 0;
+        mesh.metadata.recoil = 0;
+        mesh.metadata.shootPoseTime = 0;
+        mesh.metadata.crouchBlend = 0;
+        mesh.metadata.jumpWasPressed = false;
+        movement.copyFromFloats(0, 0, 0);
+        desiredDirection.copyFromFloats(0, 0, 0);
+        input.setCrouch(false);
+
+        const visualRoot = state.visualRoot ?? mesh.metadata.root;
+        if (visualRoot) {
+            const baseRotation = state.baseRotation ?? { x: 0, y: 0, z: 0 };
+            visualRoot.rotation.x = baseRotation.x;
+            visualRoot.rotation.y = baseRotation.y;
+            visualRoot.rotation.z = baseRotation.z;
+            visualRoot.position.y = state.baseY ?? -PLAYER_HALF_HEIGHT;
+            visualRoot.scaling.y = state.baseScaleY ?? 1;
+        }
+        const controller = mesh.metadata.controller;
+        if (typeof controller?.reset === "function") {
+            controller.reset();
+        } else {
+            controller?.resetPose?.();
+            controller?.flushPose?.();
+        }
+        syncPlayerVisuals(mesh);
+        updatePlayerHandSocket(mesh);
+    }
 
     return {
         mesh,
@@ -233,7 +353,16 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         get controlsEnabled() {
             return controlsEnabled;
         },
+        get isDead() {
+            return Boolean(mesh.metadata.death);
+        },
+        get deathTime() {
+            return mesh.metadata.death?.time ?? 0;
+        },
         equipItem(itemId) {
+            if (mesh.metadata.death) {
+                return;
+            }
             equipItem({ scene, playerModel: mesh.metadata, itemId });
         },
         playShootAnimation() {
@@ -254,7 +383,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
             return firstPerson;
         },
         setFirstPerson(nextFirstPerson) {
-            firstPerson = Boolean(nextFirstPerson);
+            firstPerson = Boolean(nextFirstPerson) && !mesh.metadata.death;
             mesh.metadata.firstPerson = firstPerson;
             syncPlayerVisuals(mesh);
         },
@@ -297,8 +426,8 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         get damageFlash() {
             return damageFlash;
         },
-        applyDamage(amount) {
-            if (health <= 0 || damageGrace > 0) {
+        applyDamage(amount, sourcePosition = null) {
+            if (mesh.metadata.death || health <= 0 || damageGrace > 0) {
                 return { health, died: false };
             }
 
@@ -310,17 +439,7 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
                 return { health, died: false };
             }
 
-            health = PLAYER_MAX_HEALTH;
-            damageFlash = 1;
-            mesh.position.set(0, PLAYER_HALF_HEIGHT, 0);
-            mesh.rotation.y = 0;
-            mesh.metadata.verticalVelocity = 0;
-            mesh.metadata.grounded = true;
-            mesh.metadata.airBlend = 0;
-            mesh.metadata.landBlend = 0;
-            movement.copyFromFloats(0, 0, 0);
-            desiredDirection.copyFromFloats(0, 0, 0);
-            input.setCrouch(false);
+            startPlayerDeath(sourcePosition);
             return { health, died: true };
         },
         setNoclip(nextNoclip) {
@@ -441,7 +560,17 @@ async function optionalModelExists() {
         const response = await fetch(`${PLAYER_MODEL_PATH}${PLAYER_MODEL_FILE}`, {
             method: "HEAD",
         });
-        return response.ok;
+        if (!response.ok) {
+            return false;
+        }
+        // Dev servers with SPA fallbacks answer missing files with index.html; never treat
+        // an HTML fallback page as a glTF binary.
+        const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+        if (contentType.includes("text/html")) {
+            return false;
+        }
+        const contentLength = Number(response.headers.get("content-length") ?? 0);
+        return !contentLength || contentLength > 200;
     } catch {
         return false;
     }
@@ -744,6 +873,11 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
         return;
     }
 
+    if (mesh.metadata.death) {
+        updatePlayerDeath({ mesh, collisionWorld, terrainWorld, deltaSeconds });
+        return;
+    }
+
     if (!controlsEnabled) {
         movement.copyFromFloats(0, 0, 0);
         mesh.metadata.verticalVelocity = 0;
@@ -854,6 +988,113 @@ function updatePlayer({ mesh, camera, collisionWorld, terrainWorld, input, movem
     updateBlockHumanoid(mesh.metadata, movement, deltaSeconds, input.crouching, mesh.metadata.grounded);
     updateButtSecondaryMotion(mesh.metadata, movement, deltaSeconds);
     updateImportedAnimation(mesh.metadata, movement, mesh.metadata.grounded);
+}
+
+function updatePlayerDeath({ mesh, collisionWorld, terrainWorld, deltaSeconds }) {
+    const model = mesh.metadata;
+    const state = model.death;
+    if (!state) {
+        return;
+    }
+    const dt = Math.min(deltaSeconds, 0.05);
+    state.time += dt;
+
+    const floorY = PLAYER_HALF_HEIGHT + (terrainWorld?.getHeightAt(mesh.position) ?? 0);
+    if (mesh.position.y > floorY + 0.002) {
+        model.verticalVelocity = (model.verticalVelocity ?? 0) - GRAVITY * dt;
+        mesh.position.y += model.verticalVelocity * dt;
+        if (mesh.position.y <= floorY) {
+            mesh.position.y = floorY;
+            model.verticalVelocity = 0;
+        }
+    } else {
+        mesh.position.y = floorY;
+        model.verticalVelocity = 0;
+    }
+    model.grounded = true;
+
+    const previousPosition = mesh.position.clone();
+    mesh.position.x = clamp(mesh.position.x + state.vx * dt, -WORLD_LIMIT, WORLD_LIMIT);
+    mesh.position.z = clamp(mesh.position.z + state.vz * dt, -WORLD_LIMIT, WORLD_LIMIT);
+    if (collisionWorld?.resolveCircleMovement) {
+        const resolved = collisionWorld.resolveCircleMovement(
+            mesh.position,
+            previousPosition,
+            PLAYER_COLLISION_RADIUS,
+            { bottomY: mesh.position.y - PLAYER_HALF_HEIGHT, height: 0.9 },
+        );
+        if (Math.abs(resolved.x - mesh.position.x) > 0.001 || Math.abs(resolved.z - mesh.position.z) > 0.001) {
+            state.vx *= -0.2;
+            state.vz *= -0.2;
+        }
+        mesh.position.x = resolved.x;
+        mesh.position.z = resolved.z;
+    }
+    const friction = Math.exp(-4.6 * dt);
+    state.vx *= friction;
+    state.vz *= friction;
+
+    state.fallVel += ((1 - state.fall) * 115 - state.fallVel * 13) * dt;
+    state.fall += state.fallVel * dt;
+    if (state.fall > 1.07) {
+        state.fall = 1.07;
+        state.fallVel *= -0.3;
+    } else if (state.fall < 0) {
+        state.fall = 0;
+        state.fallVel = 0;
+    }
+    const fallAmount = clamp(state.fall, 0, 1.07);
+    const fallBlend = clamp(fallAmount, 0, 1);
+
+    const visualRoot = state.visualRoot ?? model.root;
+    if (visualRoot) {
+        const baseRotation = state.baseRotation ?? { x: 0, y: 0, z: 0 };
+        visualRoot.rotation.x = baseRotation.x + state.fallPitch * fallAmount;
+        visualRoot.rotation.z = baseRotation.z + state.fallRoll * fallAmount;
+        visualRoot.rotation.y = baseRotation.y + state.yawSpin * state.time * Math.exp(-state.time * 1.4);
+        visualRoot.position.y = (state.baseY ?? -PLAYER_HALF_HEIGHT) + 0.12 * fallBlend;
+        visualRoot.scaling.y = 1;
+    }
+
+    const controller = model.controller;
+    if (controller) {
+        const t = state.time;
+        const settle = Math.exp(-t * 2.6);
+        const flail = Math.sin(t * 16 + state.phase) * settle;
+        const flail2 = Math.cos(t * 12 + state.phase * 1.4) * settle;
+        const buckle = clamp(t / 0.32, 0, 1);
+        const crumple = clamp(t / 0.65, 0, 1);
+        if (typeof controller.applyRagdoll === "function") {
+            controller.applyRagdoll(fallBlend, t, state.phase, settle);
+        } else if (typeof controller.add === "function") {
+            controller.resetPose();
+            controller.add("spine", -0.24 * crumple + 0.14 * flail, 0, 0.1 * flail2);
+            controller.add("chest", -0.18 * crumple + 0.1 * flail2, 0.08 * flail, 0.08 * flail2);
+            controller.add("neck", -0.12 * crumple, 0.08 * flail2, 0);
+            controller.add("head", -0.24 * crumple - 0.1 * flail2, 0.16 * flail, 0.18 * flail2);
+            controller.add("upperArmL", -0.22 - 0.28 * crumple + 0.55 * flail, 0, -0.48 - 0.26 * crumple + 0.22 * flail2);
+            controller.add("upperArmR", -0.16 - 0.22 * crumple - 0.5 * flail, 0, 0.44 + 0.28 * crumple - 0.2 * flail2);
+            controller.add("forearmL", -0.42 * crumple - 0.26 * flail, 0, 0);
+            controller.add("forearmR", -0.38 * crumple + 0.24 * flail, 0, 0);
+            controller.add("thighL", 0.3 * buckle + 0.18 * crumple + 0.16 * flail, 0, -0.16 - 0.1 * crumple);
+            controller.add("thighR", 0.2 * buckle + 0.12 * crumple - 0.14 * flail, 0, 0.16 + 0.1 * crumple);
+            controller.add("shinL", 0.62 * buckle + 0.25 * crumple, 0, 0);
+            controller.add("shinR", 0.48 * buckle + 0.18 * crumple, 0, 0);
+            controller.add("footL", 0.26 * buckle, 0, 0);
+            controller.add("footR", 0.2 * buckle, 0, 0);
+            controller.add("handR", 0.1, 0, 0);
+            controller.setHipsDrop?.(-0.18 * crumple);
+            controller.flushPose();
+        }
+    }
+
+    if (model.equippedMesh?.isEnabled?.()) {
+        model.equippedMesh.setEnabled(false);
+    }
+
+    if (state.time >= state.duration) {
+        model.deathRespawn = true;
+    }
 }
 
 function updateButtSecondaryMotion(model, movement, deltaSeconds) {

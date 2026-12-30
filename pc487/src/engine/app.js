@@ -75,6 +75,14 @@ const CAMERA_MODES = {
         upperBetaLimit: 86,
         screenOffsetX: -0.85,
     },
+    death: {
+        radius: 5.6,
+        lowerRadiusLimit: 4.2,
+        upperRadiusLimit: 8.0,
+        lowerBetaLimit: 40,
+        upperBetaLimit: 82,
+        screenOffsetX: 0,
+    },
     firstPerson: {
         radius: 0.01,
         lowerRadiusLimit: 0.01,
@@ -525,12 +533,13 @@ function getPedestrianCameraMode(playerMesh) {
     return playerMesh.position.x >= OVERWORLD_THRESHOLD_X ? "overworld" : "forest";
 }
 
-function setFirstPersonView(sceneState, next) {
+function setFirstPersonView(sceneState, next, options = {}) {
     if (sceneState.cutsceneSystem?.active) {
         return sceneState.playerController.firstPerson;
     }
 
-    const enabled = typeof next === "boolean" ? next : !sceneState.playerController.firstPerson;
+    const requested = typeof next === "boolean" ? next : !sceneState.playerController.firstPerson;
+    const enabled = requested && !sceneState.playerController.isDead;
     sceneState.playerController.setFirstPerson(enabled);
 
     const button = document.querySelector("#view-toggle");
@@ -543,11 +552,15 @@ function setFirstPersonView(sceneState, next) {
         mobileButton.setAttribute("aria-pressed", String(enabled));
         mobileButton.textContent = enabled ? "3rd" : "1st";
     }
-    updateInteractionPrompt(enabled ? "First-person view (V to switch back)" : "Third-person view", { holdMs: 1100 });
+    if (!options.silent && !sceneState.playerController.isDead) {
+        updateInteractionPrompt(enabled ? "First-person view (V to switch back)" : "Third-person view", { holdMs: 1100 });
+    }
     return enabled;
 }
 
 function createCameraRegionController(sceneState) {
+    const deathCameraTarget = new BABYLON.TransformNode("deathCameraTarget", sceneState.scene);
+    let deathCameraActive = false;
     const observer = sceneState.scene.onBeforeRenderObservable.add(() => {
         const camera = sceneState.camera;
 
@@ -559,12 +572,29 @@ function createCameraRegionController(sceneState) {
         }
 
         const deltaSeconds = Math.min(sceneState.scene.getEngine().getDeltaTime() / 1000, 0.05);
+        const player = sceneState.playerController;
+
+        if (player?.isDead) {
+            deathCameraActive = true;
+            updateDeathCamera(sceneState, camera, deathCameraTarget, deltaSeconds);
+            return;
+        }
+
+        if (deathCameraActive) {
+            deathCameraActive = false;
+            camera.lockedTarget = player.mesh;
+            if (camera.metadata) {
+                camera.metadata.modeName = null;
+            }
+            if (typeof camera.metadata?.baseFov === "number") {
+                camera.fov = camera.metadata.baseFov;
+            }
+        }
 
         if (!sceneState.aircraftController.active) {
             updateGamepadCamera(sceneState);
         }
 
-        const player = sceneState.playerController;
         const firstPersonActive = player.active
             && player.firstPerson
             && player.controlsEnabled
@@ -685,6 +715,55 @@ function restoreThirdPersonCameraState(sceneState) {
     if (camera.lockedTarget === sceneState.firstPersonEye) {
         camera.lockedTarget = sceneState.playerController.mesh;
     }
+}
+
+function updateDeathCamera(sceneState, camera, deathTarget, deltaSeconds) {
+    const mesh = sceneState.playerController.mesh;
+    const state = mesh.metadata.death;
+    if (!state) {
+        return;
+    }
+    if (camera.metadata?.fpActive) {
+        restoreThirdPersonCameraState(sceneState);
+    }
+    applyCameraMode(camera, "death");
+    camera.lockedTarget = deathTarget;
+
+    const visualRoot = state.visualRoot ?? mesh.metadata.root;
+    if (visualRoot) {
+        visualRoot.computeWorldMatrix(true);
+        const center = BABYLON.Vector3.TransformCoordinates(
+            new BABYLON.Vector3(0, 1.0, 0),
+            visualRoot.getWorldMatrix(),
+        );
+        deathTarget.position.set(center.x, center.y + 0.08, center.z);
+    } else {
+        const dirX = state.dirX ?? Math.sin(mesh.rotation.y);
+        const dirZ = state.dirZ ?? Math.cos(mesh.rotation.y);
+        deathTarget.position.set(
+            mesh.position.x + dirX * 0.92,
+            mesh.position.y - 0.66,
+            mesh.position.z + dirZ * 0.92,
+        );
+    }
+
+    // Slow cinematic pan around the crumpled body while tilting down to show it.
+    const orbitSpeed = state.time < 0.35 ? 0.3 : 0.78;
+    camera.alpha += deltaSeconds * orbitSpeed;
+    const targetBeta = BABYLON.Tools.ToRadians(56);
+    camera.beta += (targetBeta - camera.beta) * Math.min(1, deltaSeconds * 2.1);
+    const targetRadius = 5.6;
+    camera.radius += (targetRadius - camera.radius) * Math.min(1, deltaSeconds * 2.2);
+    if (camera.metadata) {
+        camera.metadata.radiusTarget = camera.radius;
+        camera.metadata.screenOffsetTarget = 0;
+    }
+    if (camera.targetScreenOffset) {
+        camera.targetScreenOffset.x += (0 - camera.targetScreenOffset.x) * Math.min(1, deltaSeconds * 7);
+        camera.targetScreenOffset.y += (0 - camera.targetScreenOffset.y) * Math.min(1, deltaSeconds * 7);
+    }
+    const baseFov = camera.metadata?.baseFov ?? camera.fov;
+    camera.fov += (baseFov * 0.94 - camera.fov) * Math.min(1, deltaSeconds * 3);
 }
 
 function updateAimCameraTrack(sceneState, deltaSeconds) {
@@ -815,6 +894,12 @@ function createTestControls(sceneState) {
                 sceneState.itemSystem.equipWeapon("pistol", { silent: true });
             }
         },
+        grantAk() {
+            if (!sceneState.itemSystem.hasItem("ak")) {
+                sceneState.itemSystem.inventory.push({ id: "ak", label: "Cuerno de Chivo" });
+                sceneState.itemSystem.equipWeapon("ak", { silent: true });
+            }
+        },
         grantStick() {
             if (!sceneState.itemSystem.hasItem("stick")) {
                 sceneState.itemSystem.inventory.push({ id: "stick", label: "Stick" });
@@ -900,8 +985,31 @@ function createTestControls(sceneState) {
         get playerHealth() {
             return sceneState.playerController.health;
         },
+        damagePlayer(amount = 999, source = null) {
+            const mesh = sceneState.playerController.mesh;
+            const src = source
+                ? new BABYLON.Vector3(source.x, source.y ?? mesh.position.y, source.z)
+                : new BABYLON.Vector3(
+                    mesh.position.x - Math.sin(mesh.rotation.y) * 4,
+                    mesh.position.y,
+                    mesh.position.z - Math.cos(mesh.rotation.y) * 4,
+                );
+            return sceneState.playerController.applyDamage(amount, src);
+        },
+        killPlayer() {
+            return sceneState.playerController.applyDamage(9999, null);
+        },
+        get playerDead() {
+            return Boolean(sceneState.playerController?.isDead);
+        },
         get crouching() {
             return sceneState.playerController.crouching;
+        },
+        applyPlayerDamage(amount = 34) {
+            return sceneState.playerController.applyDamage(amount);
+        },
+        setCutscenePose(poseName) {
+            sceneState.playerController.setCutscenePose(poseName);
         },
     };
 }
@@ -933,6 +1041,10 @@ async function switchPlayerCharacter(sceneState, characterId) {
     }
     if (sceneState.cutsceneSystem?.active) {
         updateInteractionPrompt("Can't switch characters during a cutscene", { holdMs: 1000 });
+        return controller.characterId;
+    }
+    if (controller.isDead) {
+        updateInteractionPrompt("Can't switch while wasted", { holdMs: 1000 });
         return controller.characterId;
     }
     const requested = controller.characters.find((entry) => entry.id === characterId) ?? null;
@@ -1040,6 +1152,22 @@ function createInteractionController(sceneState) {
     const gameShell = document.querySelector("#game-shell");
     const mobileVehicleButton = document.querySelector("#mobile-vehicle-action");
     let aircraftWasNearby = false;
+    let wastedVisible = false;
+
+    function updateWastedOverlay() {
+        const player = sceneState.playerController;
+        const dead = Boolean(player?.isDead);
+        if (dead === wastedVisible) {
+            return;
+        }
+        wastedVisible = dead;
+        gameShell?.classList.toggle("is-wasted", dead);
+        document.querySelector("#wasted-screen")?.setAttribute("aria-hidden", String(!dead));
+        if (dead) {
+            setFirstPersonView(sceneState, false, { silent: true });
+        }
+        updateMobileVehicleButton();
+    }
 
     function enterVehicle() {
         const controller = sceneState.vehicleController.enterNearest(sceneState.playerController.mesh);
@@ -1104,6 +1232,9 @@ function createInteractionController(sceneState) {
     }
 
     function useVehicleAction() {
+        if (sceneState.playerController?.isDead) {
+            return;
+        }
         if (sceneState.aircraftController.active) {
             exitAircraft();
             return;
@@ -1238,6 +1369,7 @@ function createInteractionController(sceneState) {
     mobileVehicleButton?.addEventListener("pointerdown", onMobileVehicleAction);
 
     const observer = sceneState.scene.onBeforeRenderObservable.add(updateMobileVehicleButton);
+    const wastedObserver = sceneState.scene.onBeforeRenderObservable.add(updateWastedOverlay);
 
     return () => {
         window.removeEventListener("keydown", onKeyDown);
@@ -1245,6 +1377,7 @@ function createInteractionController(sceneState) {
         window.removeEventListener("gamepaddisconnected", onGamepadDisconnected);
         mobileVehicleButton?.removeEventListener("pointerdown", onMobileVehicleAction);
         sceneState.scene.onBeforeRenderObservable.remove(observer);
+        sceneState.scene.onBeforeRenderObservable.remove(wastedObserver);
     };
 }
 
