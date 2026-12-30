@@ -321,6 +321,7 @@ M = {
     "blue": make_mat("CemexNavyPaint", srgb(6, 22, 62), metallic=0.05, rough=0.25, coat=0.75, coat_rough=0.045),
     "offwhite": make_mat("OffWhiteCompartment", srgb(220, 223, 226), metallic=0.05, rough=0.32, coat=0.5),
     "chrome": make_mat("Chrome", srgb(205, 210, 216), metallic=1.0, rough=0.1),
+    "mirror": make_mat("TruckMirrorGlass", srgb(198, 210, 220), metallic=1.0, rough=0.025),
     "steel": make_mat("BrushedSteel", srgb(140, 146, 152), metallic=0.9, rough=0.32),
     "dark": make_mat("BlackFrameMetal", srgb(24, 26, 29), metallic=0.65, rough=0.42),
     "plastic": make_mat("BlackPlastic", srgb(17, 18, 20), metallic=0.0, rough=0.48),
@@ -589,7 +590,7 @@ for side in (-1, 1):
     make_tube("MirrorArmTop", (2.46, side * 1.17, 2.68), (2.48, side * 1.56, 2.58), 0.022, M["chrome"], 10)
     make_tube("MirrorArmBottom", (2.46, side * 1.17, 2.22), (2.48, side * 1.56, 2.40), 0.022, M["chrome"], 10)
     make_box("MirrorHead", (2.47, side * 1.62, 2.46), (0.075, 0.17, 0.44), M["plastic"], bevel=0.03)
-    make_box("MirrorGlass", (2.505, side * 1.62, 2.46), (0.06, 0.135, 0.36), M["chrome"], bevel=0.03)
+    make_box("MirrorGlass", (2.428, side * 1.62, 2.46), (0.06, 0.15, 0.38), M["mirror"], bevel=0.03)
     make_tube("MirrorSmallStem", (2.5, side * 1.22, 2.16), (2.53, side * 1.43, 2.08), 0.018, M["chrome"], 8)
     make_tube("MirrorSmallHead", (2.54, side * 1.45, 2.07), (2.55, side * 1.45, 2.07), 0.085, M["chrome"], 16)
 
@@ -617,9 +618,9 @@ for side in (-1, 1):
     make_cylinder("InteriorWindowCrank", (1.80, side * 1.05, 1.70), 0.038, 0.028, M["black_decal"], axis="Y", segments=16, bevel=0.008)
     make_box("InteriorBeltLine", (1.93, side * 1.065, 2.04), (1.20, 0.025, 0.03), M["black_decal"], bevel=0.006)
 # rear-view mirror + interior sun visors
-make_tube("InteriorMirrorStem", (2.40, 0.0, 2.70), (2.46, 0.0, 2.78), 0.012, M["plastic"], 8)
-make_box("InteriorMirror", (2.38, 0.0, 2.66), (0.04, 0.30, 0.09), M["plastic"], bevel=0.025)
-make_box("InteriorMirrorGlass", (2.357, 0.0, 2.66), (0.008, 0.25, 0.062), M["chrome"], bevel=0.01)
+make_tube("InteriorMirrorStem", (2.40, 0.36, 2.70), (2.46, 0.36, 2.78), 0.012, M["plastic"], 8)
+make_box("InteriorMirror", (2.38, 0.36, 2.66), (0.04, 0.30, 0.09), M["plastic"], bevel=0.025)
+make_box("InteriorMirrorGlass", (2.357, 0.36, 2.66), (0.008, 0.25, 0.062), M["mirror"], bevel=0.01)
 for side in (-1, 1):
     make_box("InteriorSunVisor", (2.36, side * 0.53, 2.70), (0.20, 0.54, 0.04), M["cab_interior"], bevel=0.02, rot=(0, math.radians(-16), 0))
     make_box("InteriorVisorClip", (2.45, side * 0.53, 2.78), (0.04, 0.08, 0.035), M["cab_dark"], bevel=0.008)

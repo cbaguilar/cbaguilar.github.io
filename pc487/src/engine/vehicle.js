@@ -74,6 +74,7 @@ export function createVehicleController({ scene, collisionWorld, terrain = null,
         }
         updateDrumSpin(mesh, movement, deltaSeconds, settings);
         updateSteeringWheelVisual(mesh, movement);
+        updateTruckMirrorProbe(mesh);
     });
 
     return {
@@ -802,6 +803,21 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
     updateVehicleDamageEffects(mesh, movement);
 }
 
+function updateTruckMirrorProbe(mesh) {
+    const probe = mesh.metadata?.mirrorProbe;
+    if (!probe) {
+        return;
+    }
+    const eye = mesh.metadata?.driverEye;
+    if (eye) {
+        eye.computeWorldMatrix(true);
+        probe.position.copyFrom(eye.getAbsolutePosition());
+    } else {
+        mesh.computeWorldMatrix(true);
+        probe.position.copyFrom(mesh.getAbsolutePosition());
+    }
+}
+
 function updateSteeringWheelVisual(mesh, movement) {
     const steering = mesh.metadata?.steeringWheel;
     if (!steering?.node || !steering.baseRotation) {
@@ -1321,6 +1337,53 @@ async function loadCementTruckGlb(scene, root) {
 
     tuneImportedTruckMaterials(result.meshes);
 
+    // Live reflections for the exterior + interior rear-view mirrors via a low-res cube probe
+    // at the driver's eye. Truck meshes are excluded so the cab shell does not block the probe.
+    const mirrorMaterial = scene.getMaterialByName("TruckMirrorGlass")
+        ?? result.meshes.find((mesh) => mesh.material?.name === "TruckMirrorGlass")?.material
+        ?? null;
+    let mirrorProbe = null;
+    if (mirrorMaterial && typeof BABYLON.ReflectionProbe === "function") {
+        try {
+            const probe = new BABYLON.ReflectionProbe("CementTruckMirrorProbe", 128, scene);
+            if (probe.cubeTexture) {
+                probe.cubeTexture.refreshRate = 8;
+                const renderMeshes = scene.meshes.filter((mesh) => (
+                    mesh !== root
+                    && !(mesh.isDescendantOf && mesh.isDescendantOf(root))
+                    && mesh.isEnabled()
+                    && mesh.visibility > 0
+                    && (mesh.getTotalVertices?.() ?? 0) > 0
+                ));
+                try {
+                    if (probe.renderList) {
+                        probe.renderList.length = 0;
+                        probe.renderList.push(...renderMeshes);
+                    } else {
+                        probe.cubeTexture.renderList = renderMeshes;
+                    }
+                } catch (listError) {
+                    probe.cubeTexture.renderList = renderMeshes;
+                }
+            }
+            if (probe.refreshRate !== undefined) {
+                probe.refreshRate = 8;
+            }
+            mirrorMaterial.reflectionTexture = probe.cubeTexture;
+            if (mirrorMaterial.albedoColor) {
+                mirrorMaterial.albedoColor = new BABYLON.Color3(0.78, 0.84, 0.9);
+            }
+            mirrorMaterial.metallic = 1.0;
+            mirrorMaterial.roughness = 0.035;
+            if ("environmentIntensity" in mirrorMaterial) {
+                mirrorMaterial.environmentIntensity = 1.15;
+            }
+            mirrorProbe = probe;
+        } catch (error) {
+            console.warn("Cement truck mirror probe setup failed; using static mirrors.", error);
+        }
+    }
+
     const materialByName = (name) => scene.getMaterialByName(name);
     const paintMaterial = materialByName("CemexWhitePaint");
     const brakeLightMaterial = materialByName("RedLens");
@@ -1339,6 +1402,8 @@ async function loadCementTruckGlb(scene, root) {
         modelRoot: wrapper,
         driverEye,
         steeringWheel,
+        mirrorProbe,
+        mirrorMaterial,
         hasCockpit: true,
     };
     if (brakeLightMaterial?.emissiveColor) {
@@ -1370,6 +1435,7 @@ function tuneImportedTruckMaterials(meshes) {
         CemexNavyInk: { albedo: [0.02, 0.05, 0.15], metallic: 0.0, roughness: 0.5 },
         GreyInk: { albedo: [0.12, 0.13, 0.15], metallic: 0.0, roughness: 0.55 },
         TintedGlass: { albedo: [0.04, 0.065, 0.085], metallic: 0.0, roughness: 0.08, alpha: 0.2 },
+        TruckMirrorGlass: { albedo: [0.78, 0.84, 0.9], metallic: 1.0, roughness: 0.035 },
         CabInterior: { albedo: [0.46, 0.39, 0.31], metallic: 0.0, roughness: 0.86 },
         CabInteriorDark: { albedo: [0.13, 0.125, 0.115], metallic: 0.0, roughness: 0.8 },
         SeatVinyl: { albedo: [0.42, 0.2, 0.09], metallic: 0.0, roughness: 0.5 },

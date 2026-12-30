@@ -10,7 +10,10 @@ The cab is a hollow shell with a full interior for first-person driving: driver 
 (vinyl/fabric, bolsters, headrests, pedestals, seatbelts), dashboard with padded top, glovebox,
 center stack, vents, radio/climate controls, instrument binnacle with lit gauges/needles, tilt
 steering column and separate `SteeringWheel*` mesh (animated with steering input in game), pedals,
-door cards/armrests/window cranks, floor mat, headliner, sun visors and rear-view mirror. The
+door cards/armrests/window cranks, floor mat, headliner, sun visors and a functional rear-view
+mirror. The exterior mirror panes and interior rear-view mirror use a dedicated `TruckMirrorGlass`
+material (exported as `Body_TruckMirrorGlass`), which `vehicle.js` drives with a live low-resolution
+reflection probe anchored at the driver eye so the mirrors reflect the surrounding world. The
 windshield and side windows use semi-transparent tinted glass so the interior reads from outside
 and the road is visible from the cockpit.
 
@@ -61,12 +64,13 @@ procedural mixer (keeping the existing physics, collision, damage and driving co
 
 This writes:
 
-- `pc487/assets/models/cement_truck.glb` — optimized game model (~60.4k triangles, 30 meshes, 33 nodes)
+- `pc487/assets/models/cement_truck.glb` — optimized game model (~60.4k triangles, 31 meshes, 34 nodes)
 - `pc487/assets/models/cement_truck.meta.json` — pivots, interior driver-eye/steering anchors and source metadata
 
 `vehicle.js` loads the GLB asynchronously, removes the procedural mesh, and rebuilds wheel steer/spin
 pivots plus a tilted drum-spin pivot in vehicle-local space. It also reads the exported
 `DriverEyeAnchor` and `SteeringWheelPivot` nodes: the driver anchor drives the cockpit camera and the
 steering wheel pivot is rotated from `movement.steeringAngle` each frame. `TintedGlass` is tuned in
-Babylon as alpha-blended see-through glass. If the GLB is missing or fails to load, the procedural
-mixer remains as fallback.
+Babylon as alpha-blended see-through glass, and `TruckMirrorGlass` receives a 128px `ReflectionProbe`
+cube map refreshed every 8 frames with the truck meshes excluded from the probe render list. If the
+GLB is missing or fails to load, the procedural mixer remains as fallback.
