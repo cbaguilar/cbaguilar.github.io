@@ -322,6 +322,7 @@ M = {
     "offwhite": make_mat("OffWhiteCompartment", srgb(220, 223, 226), metallic=0.05, rough=0.32, coat=0.5),
     "chrome": make_mat("Chrome", srgb(205, 210, 216), metallic=1.0, rough=0.1),
     "mirror": make_mat("TruckMirrorGlass", srgb(198, 210, 220), metallic=1.0, rough=0.025),
+    "interior_mirror": make_mat("InteriorMirrorGlass", srgb(198, 210, 220), metallic=1.0, rough=0.02),
     "steel": make_mat("BrushedSteel", srgb(140, 146, 152), metallic=0.9, rough=0.32),
     "dark": make_mat("BlackFrameMetal", srgb(24, 26, 29), metallic=0.65, rough=0.42),
     "plastic": make_mat("BlackPlastic", srgb(17, 18, 20), metallic=0.0, rough=0.48),
@@ -550,7 +551,16 @@ for side in (-1, 1):
     make_box("CabSideRoofRail", (1.93, side * 1.145, 2.825), (1.34, 0.07, 0.11), M["white"], bevel=0.025)
     make_box("CabFrontCorner", (2.545, side * 1.075, 2.46), (0.11, 0.21, 0.72), M["white"], bevel=0.02)
 make_box("CabRoof", (1.92, 0, 2.90), (1.24, 2.22, 0.11), M["white"], bevel=0.07)
-make_box("CabBackPanel", (1.28, 0, 1.96), (0.08, 2.28, 1.7), M["white"], bevel=0.04)
+# cab back wall with a rear window opening above the seats
+make_box("CabBackLower", (1.28, 0, 1.70), (0.08, 2.28, 1.18), M["white"], bevel=0.035)
+make_box("CabBackHeader", (1.28, 0, 2.75), (0.08, 2.28, 0.14), M["white"], bevel=0.02)
+for side in (-1, 1):
+    make_box("CabBackSide", (1.28, side * 0.81, 2.49), (0.08, 0.66, 0.38), M["white"], bevel=0.025)
+make_box("RearWindowGlass", (1.29, 0, 2.49), (0.03, 0.96, 0.38), M["glass"], bevel=0.015)
+make_box("RearWindowTrimTop", (1.30, 0, 2.69), (0.05, 1.02, 0.035), M["black_decal"], bevel=0.008)
+make_box("RearWindowTrimBottom", (1.30, 0, 2.29), (0.05, 1.02, 0.035), M["black_decal"], bevel=0.008)
+for side in (-1, 1):
+    make_box("RearWindowTrimSide", (1.30, side * 0.50, 2.49), (0.05, 0.035, 0.43), M["black_decal"], bevel=0.008)
 # roof marker lights
 for i in range(5):
     y = -0.72 + i * 0.36
@@ -618,7 +628,14 @@ STEER_NORMAL = -STEER_AXIS
 make_box("InteriorFloorMat", (1.91, 0, 1.175), (1.20, 2.14, 0.035), M["cab_dark"], bevel=0.008)
 make_box("InteriorHeadliner", (1.92, 0, 2.825), (1.14, 2.14, 0.03), M["cab_interior"], bevel=0.01)
 make_box("InteriorDomeLight", (1.95, 0.0, 2.795), (0.16, 0.24, 0.028), M["offwhite"], bevel=0.012)
-make_box("InteriorRearPanel", (1.355, 0, 1.98), (0.035, 2.12, 1.62), M["cab_interior"], bevel=0.01)
+make_box("InteriorRearLowerPanel", (1.355, 0, 1.75), (0.035, 2.12, 1.08), M["cab_interior"], bevel=0.01)
+make_box("InteriorRearHeaderPanel", (1.355, 0, 2.745), (0.035, 2.12, 0.12), M["cab_interior"], bevel=0.01)
+for side in (-1, 1):
+    make_box("InteriorRearSidePanel", (1.355, side * 0.78, 2.49), (0.035, 0.56, 0.38), M["cab_interior"], bevel=0.01)
+make_box("InteriorRearWindowSill", (1.34, 0, 2.295), (0.05, 1.02, 0.035), M["cab_dark"], bevel=0.01)
+make_box("InteriorRearWindowHead", (1.34, 0, 2.685), (0.05, 1.02, 0.035), M["cab_dark"], bevel=0.01)
+for side in (-1, 1):
+    make_box("InteriorRearWindowFrame", (1.34, side * 0.50, 2.49), (0.05, 0.035, 0.42), M["cab_dark"], bevel=0.01)
 make_box("InteriorRearLower", (1.38, 0, 1.32), (0.05, 2.0, 0.24), M["cab_dark"], bevel=0.015)
 make_box("InteriorFirewall", (2.435, 0, 1.66), (0.035, 2.10, 0.90), M["cab_dark"], bevel=0.01)
 for side in (-1, 1):
@@ -631,12 +648,25 @@ for side in (-1, 1):
     make_cylinder("InteriorWindowCrank", (1.80, side * 1.05, 1.70), 0.038, 0.028, M["black_decal"], axis="Y", segments=16, bevel=0.008)
     make_box("InteriorBeltLine", (1.93, side * 1.065, 2.04), (1.20, 0.025, 0.03), M["black_decal"], bevel=0.006)
 # rear-view mirror + interior sun visors
-interior_mirror_center = Vector((2.357, 0.36, 2.66))
-int_mirror_normal, int_mirror_rot = aim_mirror(interior_mirror_center, Vector((-1.0, 0.02, -0.045)))
-interior_mirror_head = interior_mirror_center + int_mirror_normal * 0.02
-make_tube("InteriorMirrorStem", (2.40, 0.36, 2.70), (2.46, 0.36, 2.78), 0.012, M["plastic"], 8)
-make_box("InteriorMirror", interior_mirror_head, (0.04, 0.30, 0.09), M["plastic"], bevel=0.025, rot=int_mirror_rot)
-make_box("InteriorMirrorGlass", interior_mirror_center, (0.008, 0.25, 0.062), M["mirror"], bevel=0.01, rot=int_mirror_rot)
+interior_mirror_center = Vector((2.357, 0.40, 2.64))
+int_mirror_normal, int_mirror_rot = aim_mirror(interior_mirror_center, Vector((-1.0, -0.32, -0.13)))
+interior_mirror_head = interior_mirror_center + int_mirror_normal * 0.018
+# slim rounded rear-view mirror housing with a slightly proud reflective glass pane
+make_box("InteriorMirror", interior_mirror_head, (0.026, 0.31, 0.095), M["plastic"], bevel=0.017, rot=int_mirror_rot, segments=4)
+make_box("InteriorMirrorGlass", interior_mirror_center, (0.006, 0.275, 0.072), M["interior_mirror"], bevel=0.003, rot=int_mirror_rot, segments=2)
+_mirror_rot_matrix = int_mirror_rot.to_matrix()
+_mirror_top = interior_mirror_head + _mirror_rot_matrix @ Vector((0, 0, 0.046))
+_mirror_mount = Vector((2.44, 0.40, 2.795))
+make_tube("InteriorMirrorStem", _mirror_top, _mirror_mount, 0.010, M["plastic"], 8)
+make_ellipsoid("InteriorMirrorBall", _mirror_top, (0.015, 0.015, 0.015), M["plastic"], segments=14, rings=8)
+make_box("InteriorMirrorMountPlate", (2.44, 0.40, 2.795), (0.08, 0.09, 0.018), M["plastic"], bevel=0.008, rot=int_mirror_rot)
+# World-space plane anchors used by Babylon's planar MirrorTexture.
+mirror_anchor = bpy.data.objects.new("InteriorMirrorAnchor", None)
+link(mirror_anchor)
+mirror_anchor.location = interior_mirror_center
+mirror_normal_anchor = bpy.data.objects.new("InteriorMirrorNormalPoint", None)
+link(mirror_normal_anchor)
+mirror_normal_anchor.location = interior_mirror_center + int_mirror_normal * 0.5
 for side in (-1, 1):
     make_box("InteriorSunVisor", (2.36, side * 0.53, 2.70), (0.20, 0.54, 0.04), M["cab_interior"], bevel=0.02, rot=(0, math.radians(-16), 0))
     make_box("InteriorVisorClip", (2.45, side * 0.53, 2.78), (0.04, 0.08, 0.035), M["cab_dark"], bevel=0.008)

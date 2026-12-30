@@ -218,9 +218,10 @@ def main():
             bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
             body_objs.append(body)
 
-    # Delete leftover empties
+    # Delete leftover empties, but keep the interior mirror plane anchors for the game mirror.
+    keep_empties = {"InteriorMirrorAnchor", "InteriorMirrorNormalPoint"}
     for obj in list(bpy.context.scene.objects):
-        if obj.type == "EMPTY":
+        if obj.type == "EMPTY" and obj.name not in keep_empties:
             delete_object(obj)
 
     # 4. Drum pivot empty aligned so its local Y axis = drum axis

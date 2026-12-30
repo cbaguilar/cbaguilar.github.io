@@ -11,12 +11,13 @@ The cab is a hollow shell with a full interior for first-person driving: driver 
 center stack, vents, radio/climate controls, instrument binnacle with lit gauges/needles, tilt
 steering column and separate `SteeringWheel*` mesh (animated with steering input in game), pedals,
 door cards/armrests/window cranks, floor mat, headliner, sun visors and a functional rear-view
-mirror. The exterior mirror panes and interior rear-view mirror use a dedicated `TruckMirrorGlass`
-material (exported as `Body_TruckMirrorGlass`), aimed with `aim_mirror()` so the driver's sight line
-reflects the road/scenery behind the truck. In game, `vehicle.js` drives them with a live reflection
-probe anchored at the driver eye so the rear is visible from the driver's seat. The
-windshield and side windows use semi-transparent tinted glass so the interior reads from outside
-and the road is visible from the cockpit.
+mirror mounted from the headliner. The cab back wall has a framed rear window so the rear-view
+mirror can see past the seats toward the mixer drum. The exterior mirror panes use `TruckMirrorGlass`
+(exported as `Body_TruckMirrorGlass`) and the interior mirror uses `InteriorMirrorGlass`
+(`Body_InteriorMirrorGlass`), both aimed with `aim_mirror()` for the driver's sight line. Two
+`InteriorMirrorAnchor` / `InteriorMirrorNormalPoint` empties export the interior mirror plane. The
+windshield, side windows and rear window use semi-transparent tinted glass so the interior reads
+from outside and the road is visible from the cockpit.
 
 The scene includes a procedural worn-asphalt lot, concrete wall, clustered low-poly tree line, a
 warm low sun, gradient sky and shallow depth of field. Cycles CPU + AgX + OpenImageDenoise is used.
@@ -65,13 +66,16 @@ procedural mixer (keeping the existing physics, collision, damage and driving co
 
 This writes:
 
-- `pc487/assets/models/cement_truck.glb` — optimized game model (~60.4k triangles, 31 meshes, 34 nodes)
+- `pc487/assets/models/cement_truck.glb` — optimized game model (~61.3k triangles, 32 meshes, 37 nodes)
 - `pc487/assets/models/cement_truck.meta.json` — pivots, interior driver-eye/steering anchors and source metadata
 
 `vehicle.js` loads the GLB asynchronously, removes the procedural mesh, and rebuilds wheel steer/spin
 pivots plus a tilted drum-spin pivot in vehicle-local space. It also reads the exported
 `DriverEyeAnchor` and `SteeringWheelPivot` nodes: the driver anchor drives the cockpit camera and the
 steering wheel pivot is rotated from `movement.steeringAngle` each frame. `TintedGlass` is tuned in
-Babylon as alpha-blended see-through glass, and `TruckMirrorGlass` receives a 256px `ReflectionProbe`
-cube map refreshed every 10 frames with the truck meshes excluded from the probe render list. If the
+Babylon as alpha-blended see-through glass. `TruckMirrorGlass` (side mirrors) receives a 256px
+`ReflectionProbe` cube map refreshed every 10 frames with truck meshes excluded, while
+`InteriorMirrorGlass` becomes a true planar `MirrorTexture` (384px, refreshed while the cockpit view
+is active) rendering the cab, seats, rear window, mixer drum and world behind except the mirror pane
+itself. The exported mirror anchor/normal empties update the mirror plane every frame. If the
 GLB is missing or fails to load, the procedural mixer remains as fallback.
