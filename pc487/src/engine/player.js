@@ -10,6 +10,7 @@ import { getMobileMoveInput } from "./mobileInput.js";
 import { createRiggedHumanoid } from "./rigged.js";
 import { loadCousinPlayerModel } from "./cousinPlayerModel.js";
 import { loadDannyPlayerModel } from "./dannyPlayerModel.js";
+import { loadChristianPlayerModel } from "./christianPlayerModel.js";
 
 const PLAYER_HEIGHT = 2;
 const PLAYER_HALF_HEIGHT = PLAYER_HEIGHT / 2;
@@ -28,6 +29,14 @@ const CROUCH_HEIGHT = 1.25;
 
 const PLAYER_CHARACTERS = [
     {
+        id: "christian",
+        label: "Christian",
+        shortLabel: "Christian",
+        source: "christian_glb",
+        aliases: ["chr", "chris", "frog", "frogboy", "froghat"],
+        loader: loadChristianPlayerModel,
+    },
+    {
         id: "danny",
         label: "Danny",
         shortLabel: "Danny",
@@ -36,11 +45,11 @@ const PLAYER_CHARACTERS = [
         loader: loadDannyPlayerModel,
     },
     {
-        id: "cousin",
-        label: "Cousin Benjamin",
-        shortLabel: "Cousin",
+        id: "benji",
+        label: "Benji",
+        shortLabel: "Benji",
         source: "cousin_glb",
-        aliases: ["benjamin", "ben", "cousinbenjamin", "cousin_benjamin"],
+        aliases: ["cousin", "benjamin", "ben", "cousinbenjamin", "cousin_benjamin"],
         loader: loadCousinPlayerModel,
     },
 ];

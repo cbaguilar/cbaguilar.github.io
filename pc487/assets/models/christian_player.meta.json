@@ -1,0 +1,196 @@
+{
+  "character": "Christian",
+  "source": "pc487/blender/christian_player.py",
+  "reference_outfit": "green frog bucket hat, golden-tan stacked-sun-rings graphic hoodie, slate-blue over-ear headphones around neck, baggy olive-grey cargo trousers, chunky grey/cream sneakers, silver chain, coral bead bracelet",
+  "rest_pose": "A-pose (arms relaxed down/out ~30 deg), built directly in bind pose; facing -Y in Blender, Y-up +Z-forward in glTF",
+  "height_m": {
+    "nominal_hat_crown": 1.88,
+    "nominal_frog_eye_tips": 1.918,
+    "runtime_scale": 1.06,
+    "in_game_top_of_hat_m": 2.033,
+    "in_game_head_top_m": 1.908
+  },
+  "landmarks_m": {
+    "hip_joint": 0.9,
+    "shoulder_joint": 1.418,
+    "eye_line": 1.645,
+    "head_height_chin_to_crown": 0.245,
+    "sole_z": 0.0
+  },
+  "meshes": {
+    "Christian_Character": {
+      "tris_before": 108806,
+      "tris_after": 25399,
+      "materials": 1,
+      "groups": {
+        "Body": {
+          "tris_before": 39056,
+          "tris_after": 7600
+        },
+        "Clothes": {
+          "tris_before": 50536,
+          "tris_after": 11399
+        },
+        "Headwear": {
+          "tris_before": 19214,
+          "tris_after": 6400
+        }
+      }
+    },
+    "Christian_Pistol": {
+      "tris_before": 1724,
+      "tris_after": 888,
+      "materials": 1,
+      "prop": "compact pistol, hidden in gameplay / weighted to handR"
+    }
+  },
+  "total_tris": 26287,
+  "bones": [
+    "hips",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upperArmL",
+    "forearmL",
+    "handL",
+    "upperArmR",
+    "forearmR",
+    "handR",
+    "thighL",
+    "shinL",
+    "footL",
+    "thighR",
+    "shinR",
+    "footR"
+  ],
+  "bone_count": 17,
+  "skeleton": "ChristianPlayerRig",
+  "vertex_color_attribute": "Col (CORNER, FLOAT_COLOR, linear RGBA)",
+  "game_materials": {
+    "character": "Christian_VertexColor",
+    "prop": "Christian_PistolMaterial"
+  },
+  "prop_slot": {
+    "node": "Christian_Pistol",
+    "hand_bone": "handR",
+    "hideable": true,
+    "contents": "compact stylized pistol prop (hidden in gameplay; PC487 equips its own weapon meshes)"
+  },
+  "weight_stats": {
+    "Christian_Character": {
+      "verts": 13362,
+      "bad_groups": [],
+      "unweighted": 0,
+      "non_normalized": 0,
+      "max_influences": 3
+    },
+    "Christian_Pistol": {
+      "verts": 470,
+      "bad_groups": [],
+      "unweighted": 0,
+      "non_normalized": 0,
+      "max_influences": 1
+    }
+  },
+  "deform_test": {
+    "handR_move_m": 0.224,
+    "shoeL_move_m": 0.506,
+    "hat_move_m": 0.056
+  },
+  "glb": {
+    "file_bytes": 884840,
+    "bytes_mb": 0.844,
+    "nodes": 20,
+    "node_names": [
+      "head",
+      "neck",
+      "handL",
+      "forearmL",
+      "upperArmL",
+      "handR",
+      "forearmR",
+      "upperArmR",
+      "chest",
+      "spine",
+      "footL",
+      "shinL",
+      "thighL",
+      "footR",
+      "shinR",
+      "thighR",
+      "hips",
+      "Christian_Character",
+      "Christian_Pistol",
+      "ChristianPlayerRig"
+    ],
+    "meshes": 2,
+    "mesh_names": [
+      "Christian_Character",
+      "Christian_Pistol"
+    ],
+    "skins": 1,
+    "joints": 17,
+    "joint_names": [
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "upperArmL",
+      "forearmL",
+      "handL",
+      "upperArmR",
+      "forearmR",
+      "handR",
+      "thighL",
+      "shinL",
+      "footL",
+      "thighR",
+      "shinR",
+      "footR"
+    ],
+    "materials": 2,
+    "material_names": [
+      "Christian_VertexColor",
+      "Christian_PistolMaterial"
+    ],
+    "primitives": [
+      {
+        "mesh": "Christian_Character",
+        "attributes": [
+          "COLOR_0",
+          "JOINTS_0",
+          "NORMAL",
+          "POSITION",
+          "WEIGHTS_0"
+        ],
+        "material": 0,
+        "tris": 25397,
+        "has_color0": true
+      },
+      {
+        "mesh": "Christian_Pistol",
+        "attributes": [
+          "COLOR_0",
+          "JOINTS_0",
+          "NORMAL",
+          "POSITION",
+          "WEIGHTS_0"
+        ],
+        "material": 1,
+        "tris": 888,
+        "has_color0": true
+      }
+    ],
+    "animations": 0,
+    "textures": 0,
+    "images": 0,
+    "total_tris": 26285
+  },
+  "notes": [
+    "Primary runtime model is wired through pc487/src/engine/christianPlayerModel.js at inner scale 1.06, so frog-eye top ~2.02 m and soles sit on y=0.",
+    "No textures, image maps, transparency or alpha cards; one vertex-colored opaque PBR material per mesh, COLOR_0 on both primitives.",
+    "Hero renders use a temporary armature pose that is cleared before saving the high-res blend, game blend and GLB."
+  ]
+}

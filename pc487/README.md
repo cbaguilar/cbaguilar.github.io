@@ -22,21 +22,20 @@ The world includes early blockout pedestrians alongside the custom player charac
 
 ## Player Character
 
-The player is cousin Danny in the neon-green alien onesie, loaded at runtime from the Blender-authored, A-pose-rigged asset:
+There are three playable PCs, built as Blender-authored, A-pose-rigged, vertex-colored assets with a
+shared 17-bone skeleton:
 
-```text
-pc487/assets/models/danny_player.glb
-```
+- **Christian** (default) — `assets/models/christian_player.glb` / `christianPlayerModel.js` — frog bucket hat, golden hoodie with stacked-sun-rings graphic, headphones, cargo trousers, chunky sneakers (~26.3k tris).
+- **Danny** — `assets/models/danny_player.glb` / `dannyPlayerModel.js` — neon-green alien onesie (~26k tris).
+- **Benji** — `assets/models/cousin_player.glb` / `cousinPlayerModel.js` — black Dirtbags script tee, light-blue jeans, black stripe sneakers (~26.5k tris).
 
-It has a 17-bone skeleton sharing PC487 bone names, a single vertex-colored `Danny_Character` mesh
-(~26k tris in the GLB, one material) and a separate hidden `Danny_Pistol` prop slot (his black backpack,
-hidden in game because PC487 equips its own weapons). `pc487/src/engine/dannyPlayerModel.js` imports
-the GLB at runtime, drives the skeleton with the existing idle/walk/shoot/aim/crouch/first-person poses,
-and keeps the equipped weapon in his right hand. The `PC:` HUD button / `P` key cycles between Danny and
-cousin Benjamin (`cousin_player.glb`) without resetting inventory or the equipped gun; `?player=danny` or
-`?player=cousin` picks the starting PC and the last choice is kept in the URL. If both GLBs fail to load
-the game falls back to the older procedural humanoid. See `pc487/blender/DANNY_README.md` and
-`pc487/blender/cousin_README.md` for Blender source/export notes.
+Each GLB has a single `*_Character` mesh (~25–26k tris, one vertex-colored material) and a separate
+hidden prop slot; PC487's own equipped weapons are placed in the character's right hand. The `PC:` HUD
+button / `P` key cycles Christian → Danny → Benji without resetting inventory or the equipped gun.
+`?player=christian`, `?player=danny`, or `?player=benji` (alias `?player=cousin` / `?player=benjamin`)
+picks the starting PC, and the last choice is kept in the URL. If GLBs fail to load the game falls back
+to the older procedural humanoid. See `pc487/blender/DANNY_README.md`, `pc487/blender/cousin_README.md`,
+and `pc487/assets/models/christian_player.meta.json` for Blender source/export notes.
 
 ## Controls
 
@@ -45,7 +44,7 @@ the game falls back to the older procedural humanoid. See `pc487/blender/DANNY_R
 - `C` (or L3 on PS4 / mobile Crouch): toggle crouch. Crouching slows you down, lowers your profile (harder for mafia AK fire to hit), and keeps your gun steady while aiming.
 - `E`: enter or exit the nearby vehicle (the cement mixer now uses the Blender-authored CEMEX truck GLB, `assets/models/cement_truck.glb`, with independent steering/spinning wheels and rotating mixer drum).
 - `F`: pick up a nearby item.
-- `P` (or the `PC: ...` HUD button): cycle the player character between Danny and cousin Benjamin. `?player=danny` / `?player=cousin` picks the starting PC, and the last choice is remembered in the URL.
+- `P` (or the `PC: ...` HUD button): cycle the player character between Christian, Danny, and Benji. `?player=christian`, `?player=danny`, or `?player=benji` (alias `?player=cousin`) picks the starting PC, and the last choice is remembered in the URL.
 - `V` (or R3 on PS4 / the 1st Person button): toggle first-person view on foot. In first person the camera sits at eye height, right-drag (or right stick / touch drag) looks around, and left click fires along the crosshair. The equipped weapon appears as a simple viewmodel; aiming zooms slightly and still locks targets under the crosshair.
 - Mafia camp east of the starting wash: two blacked-out pickups (both drivable — press `E` near one), armed guards and the boss (sombrero + gold chain). They stay calm unless you shoot them; once provoked, the camp returns fire with AK tracers and drains your health. Dying respawns you at the mudpit and resets the mafia to their guard posts. Pick up the **Cuerno de Chivo** (AK-47) on the ground by the camp; it hits harder and has longer range than the pistol.
 - Left click or `Space`: shoot the equipped pistol. Bullets, rock throws and NPC rifle fire are stopped by walls, buildings, trees, fences and hills, spawning a small impact spark on cover; aiming cannot lock through solid cover. Stray mafia or Air Force fire that hits another faction damages them and starts a faction firefight (for example "Mafia and Air Force are trading fire!").
