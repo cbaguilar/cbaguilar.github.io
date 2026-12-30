@@ -22,16 +22,18 @@ The world includes early blockout pedestrians alongside the custom player charac
 
 ## Player Character
 
-The player is cousin Benjamin, loaded at runtime from the Blender-authored, A-pose-rigged asset:
+The player is cousin Danny in the neon-green alien onesie, loaded at runtime from the Blender-authored, A-pose-rigged asset:
 
 ```text
-pc487/assets/models/cousin_player.glb
+pc487/assets/models/danny_player.glb
 ```
 
-It has a 17-bone skeleton sharing PC487 bone names, a single vertex-colored `Cousin_Character` mesh
-(~25.5k tris, one material) and a separate hidden `Cousin_Pistol` prop. `pc487/src/engine/cousinPlayerModel.js`
-drives the imported skeleton with the existing idle/walk/shoot/aim/crouch/first-person poses and puts
-the equipped weapon in his right hand. The older procedural humanoid remains as a fallback. See
+It has a 17-bone skeleton sharing PC487 bone names, a single vertex-colored `Danny_Character` mesh
+(~26k tris in the GLB, one material) and a separate hidden `Danny_Pistol` prop slot (his black backpack,
+hidden in game because PC487 equips its own weapons). `pc487/src/engine/dannyPlayerModel.js` imports
+the GLB at runtime, drives the skeleton with the existing idle/walk/shoot/aim/crouch/first-person poses,
+and keeps the equipped weapon in his right hand. If the Danny GLB fails to load the game falls back to
+`cousin_player.glb` and then to the older procedural humanoid. See `pc487/blender/DANNY_README.md` and
 `pc487/blender/cousin_README.md` for Blender source/export notes.
 
 ## Controls

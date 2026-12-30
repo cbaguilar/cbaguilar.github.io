@@ -223,6 +223,7 @@ export async function loadCousinPlayerModel(scene, proxyMesh) {
     model.importedModelRoot = null;
     model.modelSource = "cousin_glb";
     model.usesCousinSkeleton = true;
+    model.usesImportedSkeleton = true;
     model.cousinPistol = pistolMesh;
     model.cousinCharacter = characterMesh;
     model.updateHandSocket = (playerMesh) => {

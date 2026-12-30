@@ -73,6 +73,26 @@ random scatter uses fixed seeds.
 
 With no arguments the script runs `--preview`. Preview PNGs are not committed.
 
+## PC487 Babylon.js gameplay integration
+
+Danny is the live PC487 player character. The browser loads `pc487/assets/models/danny_player.glb`
+at runtime through `pc487/src/engine/dannyPlayerModel.js`:
+
+- finds `Danny_Character` (skinned) and hides the baked `Danny_Pistol` backpack prop because PC487
+  equips its own pistol/AK/stick/rock meshes in the player's right hand;
+- builds joint handles for the 17 PC487 bone names and drives them with the shared world-space
+  controller used by `player.js` (idle breathing, walk/run stride, jump, over-the-shoulder aim,
+  recoil/shoot, crouch + hips drop, cutscene lying/dazed, first-person body hide);
+- keeps the existing `rightHandSocket` synced to `handR`, and tunes the PBR vertex-color material
+  for the game's outdoor lighting;
+- falls back to `cousin_player.glb`, then the procedural humanoid, if the Danny GLB cannot load.
+
+Live Chromium checks against `python3 -m http.server 8000` → `http://localhost:8000/pc487/?smoke`
+confirmed `modelSource === "danny_glb"`, the backpack prop disabled, the pistol parented to
+`playerRightHandSocket`, and correct walk/aim/shoot/crouch/first-person deformation with no console
+errors. The GLB stays at the compact gameplay budget (26k-tri Character + 1.1k-tri hidden prop,
+0.917 MB, one material, one skin) and needs no runtime simplification.
+
 ## Rig
 
 Armature: `DannyPlayerRig` — **17 bones**, exact PC487 names:

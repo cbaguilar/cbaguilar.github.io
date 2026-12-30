@@ -9,6 +9,7 @@ import { GAMEPAD_BUTTONS, consumeGamepadButton, getGamepadMoveInput, isGamepadBu
 import { getMobileMoveInput } from "./mobileInput.js";
 import { createRiggedHumanoid } from "./rigged.js";
 import { loadCousinPlayerModel } from "./cousinPlayerModel.js";
+import { loadDannyPlayerModel } from "./dannyPlayerModel.js";
 
 const PLAYER_HEIGHT = 2;
 const PLAYER_HALF_HEIGHT = PLAYER_HEIGHT / 2;
@@ -43,8 +44,11 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
 
     mesh.position.set(0, PLAYER_HALF_HEIGHT, 0);
     loadPlayerModel(scene, mesh);
-    loadCousinPlayerModel(scene, mesh).catch((error) => {
-        console.warn("Cousin player GLB failed to load; keeping procedural player.", error);
+    loadDannyPlayerModel(scene, mesh).catch((error) => {
+        console.warn("Danny player GLB failed to load; trying cousin player.", error);
+        return loadCousinPlayerModel(scene, mesh).catch((fallbackError) => {
+            console.warn("Cousin player GLB failed to load; keeping procedural player.", fallbackError);
+        });
     });
 
     const socketObserver = scene.onAfterRenderObservable.add(() => {
@@ -864,7 +868,7 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         rightArmZ += 0.045 * idleWeight;
     }
 
-    if (playerModel.usesCousinSkeleton) {
+    if (playerModel.usesImportedSkeleton || playerModel.usesCousinSkeleton) {
         playerModel.fallbackModel.scaling.y = 1;
         playerModel.fallbackModel.position.y = -PLAYER_HALF_HEIGHT + bob * 0.55;
     } else {
@@ -896,7 +900,7 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     controller.add("shinR", Math.max(0, -counterStride) * 0.75 + crouchShin, 0, 0);
     controller.add("footL", crouchFoot - Math.max(0, stride) * 0.2, 0, 0);
     controller.add("footR", crouchFoot - Math.max(0, counterStride) * 0.2, 0, 0);
-    if (playerModel.usesCousinSkeleton) {
+    if (playerModel.usesImportedSkeleton || playerModel.usesCousinSkeleton) {
         controller.setHipsDrop?.(-0.27 * crouch);
     }
     controller.flushPose(0);
