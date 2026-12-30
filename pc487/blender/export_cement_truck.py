@@ -27,6 +27,10 @@ META_PATH = os.path.join(OUT_DIR, "cement_truck.meta.json")
 
 ENV_PREFIXES = ("GroundAsphalt", "RearConcreteWall", "RearWallCap", "RearGrassStrip", "TreeTrunk", "TreeFoliage",
                 "KeySun", "CoolFill", "WarmRim", "Camera")
+DRIVER_EYE = Vector((1.58, 0.55, 2.36))
+STEER_CENTER = Vector((2.02, 0.55, 2.08))
+STEER_COLUMN_END = Vector((2.30, 0.55, 1.99))
+STEER_AXIS = (STEER_COLUMN_END - STEER_CENTER).normalized()
 WHEEL_MAP = {
     "FrontWheelL_Root": ("Wheel_FL", True, False),
     "FrontWheelR_Root": ("Wheel_FR", True, False),
@@ -120,6 +124,10 @@ def join_group(objs, name):
     return obj
 
 
+def is_steering_wheel_object(name):
+    return name.startswith("SteeringWheel")
+
+
 def is_drum_object(name):
     return name.startswith(("MixerDrum", "DrumHoop", "DrumOpening", "DrumRearRim", "DrumLogo"))
 
@@ -176,10 +184,22 @@ def main():
         activate(drum_mesh)
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
 
+    # 2b. Steering wheel group: one mesh, origin at steering wheel centre, parented to a steerable pivot.
+    steering_objs = [o for o in bpy.context.scene.objects if o.type == "MESH" and is_steering_wheel_object(o.name)]
+    steering_mesh = join_group(steering_objs, "SteeringWheelMesh")
+    if steering_mesh:
+        activate(steering_mesh)
+        bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+        origin_to(steering_mesh, STEER_CENTER)
+        activate(steering_mesh)
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+
     # 3. Static body: everything else grouped by material
     skip = set([o.name for o in wheel_nodes.values()])
     if drum_mesh:
         skip.add(drum_mesh.name)
+    if steering_mesh:
+        skip.add(steering_mesh.name)
     static_groups = {}
     for obj in list(bpy.context.scene.objects):
         if obj.type != "MESH" or obj.name in skip:
@@ -218,6 +238,26 @@ def main():
         # parent the drum to the pivot preserving world transform
         drum_mesh.parent = pivot
         drum_mesh.matrix_parent_inverse = pivot.matrix_world.inverted()
+
+    # 4b. Steering wheel pivot (local Y = steering column axis) and driver eye anchor.
+    steer_pivot = bpy.data.objects.new("SteeringWheelPivot", None)
+    steer_pivot.empty_display_size = 0.2
+    bpy.context.scene.collection.objects.link(steer_pivot)
+    sx = Vector((0, 1, 0))
+    sy = STEER_AXIS.normalized()
+    sz = sx.cross(sy).normalized()
+    sx = sy.cross(sz).normalized()
+    steer_basis = Matrix((sx, sy, sz)).transposed().to_4x4()
+    steer_basis.translation = STEER_CENTER
+    steer_pivot.matrix_world = steer_basis
+    if steering_mesh:
+        steering_mesh.parent = steer_pivot
+        steering_mesh.matrix_parent_inverse = steer_pivot.matrix_world.inverted()
+
+    eye_anchor = bpy.data.objects.new("DriverEyeAnchor", None)
+    eye_anchor.empty_display_size = 0.15
+    bpy.context.scene.collection.objects.link(eye_anchor)
+    eye_anchor.location = DRIVER_EYE
 
     # Optional reducer for the whole export: decimate? Keep as is if tri count reasonable.
     tri_count = 0
@@ -264,6 +304,13 @@ def main():
             "center": [round(drum_center.x, 4), round(drum_center.y, 4), round(drum_center.z, 4)],
             "axis": [round(drum_axis.x, 5), round(drum_axis.y, 5), round(drum_axis.z, 5)],
             "pivotUp": [round(y_axis.x, 5), round(y_axis.y, 5), round(y_axis.z, 5)],
+        },
+        "interior": {
+            "driverEye": [round(DRIVER_EYE.x, 4), round(DRIVER_EYE.y, 4), round(DRIVER_EYE.z, 4)],
+            "steeringWheel": {
+                "center": [round(STEER_CENTER.x, 4), round(STEER_CENTER.y, 4), round(STEER_CENTER.z, 4)],
+                "axis": [round(STEER_AXIS.x, 5), round(STEER_AXIS.y, 5), round(STEER_AXIS.z, 5)],
+            },
         },
         "triangles": tri_count,
     }

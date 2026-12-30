@@ -6,6 +6,14 @@ CEMEX drum livery, tinted cab glass, mirrors, exhaust stacks, chrome/white fuel 
 tandem dual rear wheels with deep-dish chrome rims, mixer pedestal, hopper, two-stage pour chute,
 side ladder tower and reflective deck stripes.
 
+The cab is a hollow shell with a full interior for first-person driving: driver + passenger seats
+(vinyl/fabric, bolsters, headrests, pedestals, seatbelts), dashboard with padded top, glovebox,
+center stack, vents, radio/climate controls, instrument binnacle with lit gauges/needles, tilt
+steering column and separate `SteeringWheel*` mesh (animated with steering input in game), pedals,
+door cards/armrests/window cranks, floor mat, headliner, sun visors and rear-view mirror. The
+windshield and side windows use semi-transparent tinted glass so the interior reads from outside
+and the road is visible from the cockpit.
+
 The scene includes a procedural worn-asphalt lot, concrete wall, clustered low-poly tree line, a
 warm low sun, gradient sky and shallow depth of field. Cycles CPU + AgX + OpenImageDenoise is used.
 
@@ -20,6 +28,10 @@ warm low sun, gradient sky and shallow depth of field. Cycles CPU + AgX + OpenIm
 
 # close-up of the mixer/chute/ladder side
 ~/.local/bin/blender -b --python pc487/blender/cement_truck.py -- --detail
+
+# first-person cab interior view (driver eye)
+~/.local/bin/blender -b --python pc487/blender/cement_truck.py -- --interior
+~/.local/bin/blender -b --python pc487/blender/cement_truck.py -- --interior-preview
 
 # both main views + save cemex_truck.blend
 ~/.local/bin/blender -b --python pc487/blender/cement_truck.py -- --save
@@ -49,9 +61,12 @@ procedural mixer (keeping the existing physics, collision, damage and driving co
 
 This writes:
 
-- `pc487/assets/models/cement_truck.glb` — optimized game model (~50k triangles, 22 nodes)
-- `pc487/assets/models/cement_truck.meta.json` — pivots and source metadata
+- `pc487/assets/models/cement_truck.glb` — optimized game model (~60.4k triangles, 30 meshes, 33 nodes)
+- `pc487/assets/models/cement_truck.meta.json` — pivots, interior driver-eye/steering anchors and source metadata
 
 `vehicle.js` loads the GLB asynchronously, removes the procedural mesh, and rebuilds wheel steer/spin
-pivots plus a tilted drum-spin pivot in vehicle-local space. If the GLB is missing or fails to load,
-the procedural mixer remains as fallback.
+pivots plus a tilted drum-spin pivot in vehicle-local space. It also reads the exported
+`DriverEyeAnchor` and `SteeringWheelPivot` nodes: the driver anchor drives the cockpit camera and the
+steering wheel pivot is rotated from `movement.steeringAngle` each frame. `TintedGlass` is tuned in
+Babylon as alpha-blended see-through glass. If the GLB is missing or fails to load, the procedural
+mixer remains as fallback.

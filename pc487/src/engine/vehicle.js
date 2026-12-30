@@ -73,6 +73,7 @@ export function createVehicleController({ scene, collisionWorld, terrain = null,
             terrainPoseInitialized = true;
         }
         updateDrumSpin(mesh, movement, deltaSeconds, settings);
+        updateSteeringWheelVisual(mesh, movement);
     });
 
     return {
@@ -801,6 +802,21 @@ function updateVehicle({ mesh, collisionWorld, terrain, input, movement, deltaSe
     updateVehicleDamageEffects(mesh, movement);
 }
 
+function updateSteeringWheelVisual(mesh, movement) {
+    const steering = mesh.metadata?.steeringWheel;
+    if (!steering?.node || !steering.baseRotation) {
+        return;
+    }
+    const target = (movement?.steeringAngle ?? 0) * 6.6;
+    if (Math.abs(target - steering.angle) < 0.0005) {
+        return;
+    }
+    steering.angle = target;
+    steering.node.rotationQuaternion = steering.baseRotation.multiply(
+        BABYLON.Quaternion.RotationAxis(BABYLON.Axis.Y, target),
+    );
+}
+
 function updateDrumSpin(mesh, movement, deltaSeconds, settings) {
     const drumSpin = mesh.metadata?.drumSpin;
     if (!drumSpin) {
@@ -1264,6 +1280,39 @@ async function loadCementTruckGlb(scene, root) {
         drumSpin = pivot;
     }
 
+    // Driver-eye anchor exported from Blender; use its imported transform so the
+    // first-person cockpit camera lines up with the modeled seat/dash/wheel exactly.
+    const eyeAnchorNode = result.transformNodes.find((item) => item.name === "DriverEyeAnchor")
+        ?? scene.getTransformNodeByName("DriverEyeAnchor");
+    let driverEyeLocal = null;
+    if (eyeAnchorNode) {
+        eyeAnchorNode.computeWorldMatrix(true);
+        root.computeWorldMatrix(true);
+        driverEyeLocal = BABYLON.Vector3.TransformCoordinates(eyeAnchorNode.getAbsolutePosition(), rootInverse).clone();
+    }
+    const driverEye = new BABYLON.TransformNode("CementTruckDriverEye", scene);
+    driverEye.parent = root;
+    if (driverEyeLocal) {
+        driverEye.position.copyFrom(driverEyeLocal);
+    } else {
+        driverEye.position.set(0, 1.7, 0.5);
+    }
+    driverEye.rotationQuaternion = BABYLON.Quaternion.Identity();
+
+    const steeringNode = result.transformNodes.find((item) => item.name === "SteeringWheelPivot")
+        ?? scene.getTransformNodeByName("SteeringWheelPivot");
+    let steeringWheel = null;
+    if (steeringNode) {
+        if (!steeringNode.rotationQuaternion) {
+            steeringNode.rotationQuaternion = BABYLON.Quaternion.FromEulerVector(steeringNode.rotation);
+        }
+        steeringWheel = {
+            node: steeringNode,
+            baseRotation: steeringNode.rotationQuaternion.clone(),
+            angle: 0,
+        };
+    }
+
     for (const mesh of result.meshes) {
         mesh.isPickable = false;
     }
@@ -1286,6 +1335,9 @@ async function loadCementTruckGlb(scene, root) {
         bodyParts: [root],
         modelSource: "glb",
         modelRoot: wrapper,
+        driverEye,
+        steeringWheel,
+        hasCockpit: true,
     };
     if (brakeLightMaterial?.emissiveColor) {
         brakeLightMaterial.emissiveColor = new BABYLON.Color3(0.04, 0, 0);
@@ -1315,7 +1367,13 @@ function tuneImportedTruckMaterials(meshes) {
         TireRubber: { albedo: [0.025, 0.025, 0.028], metallic: 0.0, roughness: 0.9 },
         CemexNavyInk: { albedo: [0.02, 0.05, 0.15], metallic: 0.0, roughness: 0.5 },
         GreyInk: { albedo: [0.12, 0.13, 0.15], metallic: 0.0, roughness: 0.55 },
-        TintedGlass: { albedo: [0.025, 0.045, 0.06], metallic: 0.15, roughness: 0.12 },
+        TintedGlass: { albedo: [0.04, 0.065, 0.085], metallic: 0.0, roughness: 0.08, alpha: 0.2 },
+        CabInterior: { albedo: [0.46, 0.39, 0.31], metallic: 0.0, roughness: 0.86 },
+        CabInteriorDark: { albedo: [0.13, 0.125, 0.115], metallic: 0.0, roughness: 0.8 },
+        SeatVinyl: { albedo: [0.42, 0.2, 0.09], metallic: 0.0, roughness: 0.5 },
+        SeatFabric: { albedo: [0.58, 0.45, 0.33], metallic: 0.0, roughness: 0.9 },
+        GaugeFace: { albedo: [0.025, 0.03, 0.035], metallic: 0.1, roughness: 0.35 },
+        GaugeGlow: { albedo: [1.0, 0.62, 0.24], metallic: 0.0, roughness: 0.35, emissive: [1.0, 0.55, 0.18], emissiveIntensity: 1.8 },
         AmberLens: { metallic: 0.0, roughness: 0.25 },
         RedLens: { metallic: 0.0, roughness: 0.25 },
         ReverseLens: { metallic: 0.0, roughness: 0.3 },
@@ -1335,6 +1393,18 @@ function tuneImportedTruckMaterials(meshes) {
         }
         if (typeof material.roughness === "number" && typeof cfg.roughness === "number") {
             material.roughness = cfg.roughness;
+        }
+        if (typeof cfg.alpha === "number") {
+            material.alpha = cfg.alpha;
+            material.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
+            material.backFaceCulling = false;
+            material.needDepthPrePass = false;
+        }
+        if (cfg.emissive && material.emissiveColor) {
+            material.emissiveColor = new BABYLON.Color3(cfg.emissive[0], cfg.emissive[1], cfg.emissive[2]);
+            if (typeof material.emissiveIntensity === "number") {
+                material.emissiveIntensity = cfg.emissiveIntensity ?? 1;
+            }
         }
         if (material.emissiveColor && (material.name === "RedLens" || material.name === "AmberLens" || material.name === "HeadlightLens" || material.name === "ReverseLens")) {
             material.emissiveIntensity = material.name === "ReverseLens" ? 0.35 : 1.0;

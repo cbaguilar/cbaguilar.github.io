@@ -192,6 +192,31 @@ def make_torus_ring(name, center, major, minor, mat, axis="Y", major_seg=36, min
     return obj
 
 
+def make_ellipsoid(name, center, radii, mat, segments=16, rings=10):
+    verts = []
+    faces = []
+    for i in range(rings + 1):
+        phi = math.pi * i / rings
+        for j in range(segments):
+            th = 2 * math.pi * j / segments
+            verts.append((
+                math.sin(phi) * math.cos(th) * radii[0],
+                math.sin(phi) * math.sin(th) * radii[1],
+                math.cos(phi) * radii[2],
+            ))
+    for i in range(rings):
+        for j in range(segments):
+            jn = (j + 1) % segments
+            a = i * segments + j
+            b = i * segments + jn
+            c = (i + 1) * segments + jn
+            d = (i + 1) * segments + j
+            faces.append((a, b, c, d))
+    obj = make_mesh(name, verts, faces, mat, smooth=True)
+    obj.location = center
+    return obj
+
+
 def add_text(name, body, loc, side, size, mat, extrude=0.002, line_spacing=1.0):
     curve = bpy.data.curves.new(name, "FONT")
     curve.body = body
@@ -301,7 +326,13 @@ M = {
     "plastic": make_mat("BlackPlastic", srgb(17, 18, 20), metallic=0.0, rough=0.48),
     "rubber": make_mat("TireRubber", srgb(14, 14, 15), metallic=0.0, rough=0.86, noise_bump=(95, 0.25, 0.015)),
     "rim": make_mat("WheelChrome", srgb(198, 202, 208), metallic=1.0, rough=0.16),
-    "glass": make_mat("TintedGlass", srgb(16, 25, 34), metallic=0.25, rough=0.045, coat=1.0, coat_rough=0.02),
+    "glass": make_mat("TintedGlass", srgb(16, 25, 34), metallic=0.1, rough=0.05, coat=1.0, coat_rough=0.02, alpha=0.22),
+    "cab_interior": make_mat("CabInterior", srgb(162, 146, 128), metallic=0.0, rough=0.84),
+    "cab_dark": make_mat("CabInteriorDark", srgb(58, 55, 51), metallic=0.0, rough=0.78),
+    "seat": make_mat("SeatVinyl", srgb(142, 84, 46), metallic=0.0, rough=0.48, coat=0.18, coat_rough=0.35),
+    "seat_insert": make_mat("SeatFabric", srgb(182, 160, 136), metallic=0.0, rough=0.9),
+    "gauge_face": make_mat("GaugeFace", srgb(14, 16, 18), metallic=0.15, rough=0.32),
+    "gauge_glow": make_mat("GaugeGlow", srgb(255, 178, 88), metallic=0.0, rough=0.35, emission=srgb(255, 150, 55), emission_strength=2.0),
     "navy_text": make_mat("CemexNavyInk", srgb(8, 24, 66), metallic=0.0, rough=0.45),
     "grey_ink": make_mat("GreyInk", srgb(58, 63, 68), metallic=0.0, rough=0.5),
     "amber": make_mat("AmberLens", srgb(242, 132, 10), metallic=0.0, rough=0.18, emission=srgb(255, 120, 8), emission_strength=1.8),
@@ -507,8 +538,16 @@ for side in (-1, 1):
     add_text("HoodNumber", "6\n8\n4\n0\n5", (4.27, side * 0.935, 1.62), "L" if side > 0 else "R",
              0.095, M["navy_text"], extrude=0.002, line_spacing=0.88)
 
-# cab
-make_box("CabBody", (1.93, 0, 1.98), (1.34, 2.36, 1.80), M["white"], bevel=0.095, segments=5)
+# cab shell - hollow panels so the modeled interior is visible through the glass
+make_box("CabFloor", (1.93, 0, 1.115), (1.34, 2.36, 0.07), M["white"], bevel=0.03)
+make_box("CabFrontLower", (2.53, 0, 1.60), (0.14, 2.36, 1.02), M["white"], bevel=0.04)
+make_box("CabFrontHeader", (2.545, 0, 2.835), (0.11, 2.36, 0.10), M["white"], bevel=0.02)
+for side in (-1, 1):
+    make_box("CabSideLower", (1.93, side * 1.145, 1.60), (1.34, 0.07, 1.02), M["white"], bevel=0.04)
+    make_box("CabSideRearPillar", (1.425, side * 1.145, 2.46), (0.33, 0.07, 0.72), M["white"], bevel=0.025)
+    make_box("CabSideFrontPillar", (2.525, side * 1.145, 2.46), (0.15, 0.07, 0.72), M["white"], bevel=0.02)
+    make_box("CabSideRoofRail", (1.93, side * 1.145, 2.825), (1.34, 0.07, 0.11), M["white"], bevel=0.025)
+    make_box("CabFrontCorner", (2.545, side * 1.075, 2.46), (0.11, 0.21, 0.72), M["white"], bevel=0.02)
 make_box("CabRoof", (1.92, 0, 2.90), (1.24, 2.22, 0.11), M["white"], bevel=0.07)
 make_box("CabBackPanel", (1.28, 0, 1.96), (0.08, 2.28, 1.7), M["white"], bevel=0.04)
 # roof marker lights
@@ -528,10 +567,10 @@ for side in (-1, 1):
     make_box("DoorSeamRear", (1.44, side * 1.188, 1.55), (0.022, 0.018, 0.88), M["black_decal"], bevel=0.0)
     make_box("DoorSeamFront", (2.50, side * 1.188, 1.55), (0.018, 0.018, 0.95), M["black_decal"], bevel=0.0)
     make_box("DoorHandle", (1.64, side * 1.198, 1.93), (0.18, 0.035, 0.045), M["chrome"], bevel=0.015)
-# wipers
+# wipers parked low along the bottom of the windshield so they stay out of the cockpit view
 for side in (-1, 1):
-    make_tube("WiperArm", (2.632, side * 0.2, 2.14), (2.64, side * 0.68, 2.48), 0.012, M["plastic"], 8)
-    make_tube("WiperBlade", (2.64, side * 0.65, 2.42), (2.64, side * 0.42, 2.62), 0.016, M["plastic"], 8)
+    make_tube("WiperArm", (2.642, side * 0.86, 2.145), (2.65, side * 0.42, 2.175), 0.012, M["plastic"], 8)
+    make_tube("WiperBlade", (2.65, side * 0.50, 2.175), (2.65, side * 0.08, 2.175), 0.016, M["plastic"], 8)
 # sun visor
 make_box("SunVisor", (2.67, 0, 2.86), (0.34, 2.15, 0.045), M["white"], bevel=0.02, rot=(0, math.radians(14), 0))
 # air horns on roof
@@ -553,6 +592,150 @@ for side in (-1, 1):
     make_box("MirrorGlass", (2.505, side * 1.62, 2.46), (0.06, 0.135, 0.36), M["chrome"], bevel=0.03)
     make_tube("MirrorSmallStem", (2.5, side * 1.22, 2.16), (2.53, side * 1.43, 2.08), 0.018, M["chrome"], 8)
     make_tube("MirrorSmallHead", (2.54, side * 1.45, 2.07), (2.55, side * 1.45, 2.07), 0.085, M["chrome"], 16)
+
+# ------------------------------------------------------------------ cab interior
+DRIVER_EYE = Vector((1.58, 0.55, 2.36))
+STEER_CENTER = Vector((2.02, 0.55, 2.08))
+STEER_COLUMN_END = Vector((2.30, 0.55, 1.99))
+STEER_AXIS = (STEER_COLUMN_END - STEER_CENTER).normalized()
+STEER_NORMAL = -STEER_AXIS
+
+# floor, headliner and wall trim
+make_box("InteriorFloorMat", (1.91, 0, 1.175), (1.20, 2.14, 0.035), M["cab_dark"], bevel=0.008)
+make_box("InteriorHeadliner", (1.92, 0, 2.825), (1.14, 2.14, 0.03), M["cab_interior"], bevel=0.01)
+make_box("InteriorDomeLight", (1.95, 0.0, 2.795), (0.16, 0.24, 0.028), M["offwhite"], bevel=0.012)
+make_box("InteriorRearPanel", (1.355, 0, 1.98), (0.035, 2.12, 1.62), M["cab_interior"], bevel=0.01)
+make_box("InteriorRearLower", (1.38, 0, 1.32), (0.05, 2.0, 0.24), M["cab_dark"], bevel=0.015)
+make_box("InteriorFirewall", (2.435, 0, 1.66), (0.035, 2.10, 0.90), M["cab_dark"], bevel=0.01)
+for side in (-1, 1):
+    make_box("InteriorDoorCard", (1.93, side * 1.092, 1.63), (1.18, 0.035, 0.86), M["cab_interior"], bevel=0.02)
+    make_box("InteriorDoorInsert", (1.93, side * 1.068, 1.62), (0.88, 0.018, 0.42), M["cab_dark"], bevel=0.015)
+    make_box("InteriorArmrest", (1.78, side * 1.035, 1.585), (0.46, 0.13, 0.075), M["cab_dark"], bevel=0.025)
+    make_box("InteriorDoorSill", (1.93, side * 1.092, 2.065), (1.18, 0.035, 0.06), M["cab_dark"], bevel=0.012)
+    make_box("InteriorDoorHandle", (2.17, side * 1.062, 1.91), (0.16, 0.025, 0.035), M["chrome"], bevel=0.01)
+    make_box("InteriorDoorPocket", (1.68, side * 1.066, 1.36), (0.58, 0.02, 0.13), M["cab_dark"], bevel=0.01)
+    make_cylinder("InteriorWindowCrank", (1.80, side * 1.05, 1.70), 0.038, 0.028, M["black_decal"], axis="Y", segments=16, bevel=0.008)
+    make_box("InteriorBeltLine", (1.93, side * 1.065, 2.04), (1.20, 0.025, 0.03), M["black_decal"], bevel=0.006)
+# rear-view mirror + interior sun visors
+make_tube("InteriorMirrorStem", (2.40, 0.0, 2.70), (2.46, 0.0, 2.78), 0.012, M["plastic"], 8)
+make_box("InteriorMirror", (2.38, 0.0, 2.66), (0.04, 0.30, 0.09), M["plastic"], bevel=0.025)
+make_box("InteriorMirrorGlass", (2.357, 0.0, 2.66), (0.008, 0.25, 0.062), M["chrome"], bevel=0.01)
+for side in (-1, 1):
+    make_box("InteriorSunVisor", (2.36, side * 0.53, 2.70), (0.20, 0.54, 0.04), M["cab_interior"], bevel=0.02, rot=(0, math.radians(-16), 0))
+    make_box("InteriorVisorClip", (2.45, side * 0.53, 2.78), (0.04, 0.08, 0.035), M["cab_dark"], bevel=0.008)
+
+# dashboard: main structure, padded top, knee panel and passenger glovebox
+make_box("DashMain", (2.36, 0, 1.95), (0.24, 2.16, 0.36), M["cab_dark"], bevel=0.035)
+make_box("DashTopPad", (2.38, 0, 2.165), (0.34, 2.16, 0.075), M["cab_dark"], bevel=0.035, segments=4)
+make_box("DashLowerKnee", (2.41, 0, 1.69), (0.12, 2.16, 0.24), M["cab_dark"], bevel=0.025)
+make_box("DashTrimAccent", (2.232, -0.58, 2.065), (0.022, 1.00, 0.055), M["cab_interior"], bevel=0.012)
+make_box("GloveboxDoor", (2.232, -0.58, 1.92), (0.026, 0.60, 0.23), M["cab_interior"], bevel=0.015)
+make_box("GloveboxLatch", (2.216, -0.58, 2.00), (0.024, 0.12, 0.024), M["chrome"], bevel=0.008)
+for side, y in ((1, -0.93), (-1, -0.26)):
+    make_box("DashVentTrimi", (2.222, y, 2.02), (0.025, 0.20, 0.12), M["chrome"], bevel=0.012)
+    make_box("DashVentOutlet", (2.207, y, 2.02), (0.018, 0.16, 0.085), M["plastic"], bevel=0.008)
+    for k in range(3):
+        make_box("DashVentSlat", (2.198, y, 2.02 - 0.024 + k * 0.024), (0.008, 0.14, 0.008), M["cab_dark"], bevel=0.002)
+make_box("DefrostVent", (2.48, 0, 2.205), (0.16, 1.72, 0.018), M["cab_dark"], bevel=0.006)
+
+# instrument binnacle and gauges in front of the driver
+make_box("ClusterPod", (2.215, 0.55, 2.135), (0.17, 0.60, 0.23), M["plastic"], bevel=0.045, segments=4)
+make_box("ClusterFace", (2.121, 0.55, 2.135), (0.012, 0.54, 0.20), M["gauge_face"], bevel=0.008)
+make_box("ClusterBrow", (2.20, 0.55, 2.262), (0.15, 0.64, 0.028), M["cab_dark"], bevel=0.012)
+
+def add_gauge(name, y, z, radius, needle_deg=35, ticks=7):
+    gx = 2.106
+    make_cylinder(name + "Face", (gx, y, z), radius, 0.012, M["gauge_face"], axis="X", segments=24, bevel=0.002)
+    make_torus_ring(name + "Bezel", (gx - 0.009, y, z), radius + 0.007, 0.008, M["chrome"], axis="X", major_seg=24, minor_seg=6)
+    na = math.radians(needle_deg)
+    make_tube(name + "Needle", (gx - 0.012, y, z), (gx - 0.012, y + math.sin(na) * radius * 0.70, z + math.cos(na) * radius * 0.70), 0.004, M["gauge_glow"], 6)
+    for k in range(ticks):
+        a = math.radians(-120 + k * 240 / (ticks - 1))
+        make_tube(
+            name + "Tick",
+            (gx - 0.011, y + math.sin(a) * radius * 0.72, z + math.cos(a) * radius * 0.72),
+            (gx - 0.011, y + math.sin(a) * radius * 0.90, z + math.cos(a) * radius * 0.90),
+            0.0024, M["offwhite"], 5,
+        )
+
+add_gauge("TachGauge", 0.665, 2.135, 0.072, needle_deg=-28, ticks=8)
+add_gauge("SpeedoGauge", 0.435, 2.135, 0.072, needle_deg=22, ticks=8)
+add_gauge("AuxGauge", 0.55, 2.135, 0.030, needle_deg=10, ticks=5)
+
+# center stack: radio, climate controls and switches
+make_box("CenterStackPanel", (2.224, -0.03, 2.015), (0.026, 0.40, 0.29), M["plastic"], bevel=0.02)
+make_box("CenterStackTrim", (2.234, -0.03, 2.155), (0.018, 0.42, 0.022), M["chrome"], bevel=0.006)
+make_box("RadioScreen", (2.206, -0.03, 2.085), (0.01, 0.23, 0.055), M["gauge_glow"], bevel=0.005)
+make_box("RadioBezel", (2.214, -0.03, 2.085), (0.014, 0.28, 0.085), M["gauge_face"], bevel=0.008)
+for side, y in ((-1, -0.13), (1, 0.07)):
+    make_cylinder("ClimateKnob", (2.204, y, 1.975), 0.034, 0.02, M["black_decal"], axis="X", segments=18, bevel=0.006)
+    make_box("ClimateKnobMark", (2.19, y, 1.985), (0.006, 0.006, 0.022), M["gauge_glow"], bevel=0.001)
+for k in range(3):
+    make_box("DashSwitch", (2.206, -0.10 + k * 0.07, 1.90), (0.014, 0.045, 0.035), M["black_decal"], bevel=0.006)
+    make_box("DashSwitchPilot", (2.196, -0.10 + k * 0.07, 1.915), (0.006, 0.014, 0.008), M["gauge_glow"], bevel=0.001)
+
+# steering column and wheel (SteeringWheel* objects become one rotating node)
+make_tube("SteerColumn", STEER_CENTER + STEER_AXIS * 0.03, STEER_COLUMN_END, 0.046, M["plastic"], 18)
+make_box("SteerColumnShroud", (2.10, 0.55, 2.045), (0.20, 0.14, 0.13), M["cab_dark"], bevel=0.03)
+make_tube("TurnSignalStalk", (2.12, 0.66, 2.04), (2.15, 0.80, 2.07), 0.012, M["plastic"], 8)
+make_tube("WiperStalk", (2.12, 0.44, 2.02), (2.15, 0.30, 2.04), 0.012, M["plastic"], 8)
+_z = Vector((0, 0, 1))
+_steer_quat = _z.rotation_difference(STEER_NORMAL)
+_steer_rot = _steer_quat.to_euler()
+_wheel_side = Vector((0, 1, 0))
+_wheel_up = STEER_NORMAL.cross(_wheel_side).normalized()
+
+def steer_plane(u, v):
+    return STEER_CENTER + _wheel_side * u + _wheel_up * v
+
+wheel_rim = make_torus_ring("SteeringWheelRim", STEER_CENTER, 0.205, 0.027, M["plastic"], axis="Z", major_seg=40, minor_seg=12)
+wheel_rim.rotation_euler = _steer_rot
+make_cylinder("SteeringWheelHub", STEER_CENTER + STEER_NORMAL * 0.015, 0.072, 0.05, M["cab_dark"], axis="Z", segments=24, bevel=0.015, rot=_steer_rot)
+make_cylinder("SteeringWheelHorn", STEER_CENTER + STEER_NORMAL * 0.048, 0.058, 0.020, M["plastic"], axis="Z", segments=24, bevel=0.012, rot=_steer_rot)
+make_torus_ring("SteeringWheelBadge", STEER_CENTER + STEER_NORMAL * 0.060, 0.026, 0.005, M["chrome"], axis="Z", major_seg=20, minor_seg=6).rotation_euler = _steer_rot
+for k, (u, v) in enumerate(((0.0, 0.19), (-0.17, -0.09), (0.17, -0.09))):
+    p1 = steer_plane(u * 0.28, v * 0.28) + STEER_NORMAL * 0.008
+    p2 = steer_plane(u, v) + STEER_NORMAL * 0.004
+    make_tube("SteeringWheelSpoke%d" % k, p1, p2, 0.018, M["steel"], 10)
+
+# pedals in the driver footwell
+for name, y, w, h in (("BrakePedal", 0.44, 0.14, 0.11), ("ThrottlePedal", 0.64, 0.09, 0.16)):
+    make_tube(name + "Arm", (2.38, y, 1.20), (2.34, y, 1.40), 0.012, M["steel"], 8)
+    make_box(name + "Pad", (2.335, y, 1.44), (0.028, w, h), M["black_decal"], bevel=0.008, rot=(0, math.radians(-18), 0))
+    make_box(name + "Grip", (2.316, y, 1.445), (0.008, w * 0.8, h * 0.8), M["rubber"], bevel=0.006, rot=(0, math.radians(-18), 0))
+
+# seats: driver seat on the left (+Y), passenger seat to the right (-Y)
+def build_seat(prefix, y, width):
+    make_box(prefix + "Pedestal", (1.60, y, 1.33), (0.44, width * 0.72, 0.28), M["cab_dark"], bevel=0.035)
+    make_box(prefix + "Cushion", (1.72, y, 1.555), (0.62, width, 0.17), M["seat"], bevel=0.055, segments=4)
+    make_box(prefix + "CushionInsert", (1.73, y, 1.643), (0.43, width * 0.55, 0.022), M["seat_insert"], bevel=0.012)
+    for s in (-1, 1):
+        make_box(prefix + "CushionBolster", (1.72, y + s * width * 0.44, 1.61), (0.55, 0.085, 0.085), M["seat"], bevel=0.032)
+        make_cylinder(prefix + "HeadrestPost", (1.46, y + s * width * 0.18, 2.49), 0.012, 0.14, M["chrome"], axis="Z", segments=8, bevel=0.003)
+    recl = (0, math.radians(-6), 0)
+    make_box(prefix + "Back", (1.46, y, 2.04), (0.15, width, 0.88), M["seat"], bevel=0.055, segments=4, rot=recl)
+    make_box(prefix + "BackInsert", (1.536, y, 2.055), (0.022, width * 0.56, 0.62), M["seat_insert"], bevel=0.012, rot=recl)
+    make_box(prefix + "Headrest", (1.445, y, 2.60), (0.14, width * 0.56, 0.25), M["seat"], bevel=0.05, rot=recl)
+    make_box(prefix + "HeadrestInsert", (1.515, y, 2.60), (0.018, width * 0.40, 0.16), M["seat_insert"], bevel=0.01, rot=recl)
+    # seat base trim and recliner knob
+    make_box(prefix + "BaseRail", (1.64, y, 1.43), (0.52, width * 0.82, 0.045), M["steel"], bevel=0.012)
+    make_cylinder(prefix + "ReclineKnob", (1.50, y + width * 0.55, 1.64), 0.038, 0.035, M["black_decal"], axis="Y", segments=16, bevel=0.008)
+
+build_seat("DriverSeat", 0.55, 0.56)
+build_seat("PassengerSeat", -0.50, 0.68)
+
+# center tunnel / engine cover, shifter, cupholders and seatbelts
+make_box("CabTunnel", (1.72, 0.06, 1.42), (0.86, 0.36, 0.48), M["cab_dark"], bevel=0.055, segments=4)
+make_box("CabTunnelPad", (1.70, 0.06, 1.67), (0.52, 0.30, 0.035), M["seat"], bevel=0.015)
+for k, y in enumerate((-0.02, 0.14)):
+    make_cylinder("CupHolder", (1.94, y, 1.695), 0.046, 0.025, M["black_decal"], axis="Z", segments=20, bevel=0.008)
+    make_cylinder("CupHolderWell", (1.94, y, 1.703), 0.034, 0.020, M["cab_dark"], axis="Z", segments=20, bevel=0.006)
+make_tube("GearShifterLever", (2.02, 0.08, 1.70), (1.99, 0.08, 1.95), 0.016, M["steel"], 10)
+make_ellipsoid("GearShifterKnob", (1.985, 0.08, 1.985), (0.048, 0.048, 0.055), M["plastic"], segments=18, rings=10)
+for side, y in ((1, 0.81), (-1, -0.84)):
+    make_box("SeatBeltRetractor", (1.42, y, 2.20), (0.05, 0.06, 0.22), M["cab_dark"], bevel=0.012)
+    make_tube("SeatBeltStrap", (1.44, y, 2.18), (1.58, y * 0.62, 1.78), 0.024, M["black_decal"], 8)
+    make_box("SeatBeltBuckle", (1.61, y * 0.58, 1.70), (0.05, 0.055, 0.085), M["chrome"], bevel=0.012)
 
 # front fenders: curved white wheel arches
 def arch_fender(name, wheel_x, side, inner_r=0.68, outer_r=0.84, width=0.5, y_center=None, mat=None, a0=-12, a1=192):
@@ -972,6 +1155,7 @@ def add_area_light(name, loc, target, size, energy, color=(1, 1, 1)):
 
 fill = add_area_light("CoolFill", (9, 11, 7.5), (0.5, 0, 2.0), 6.0, 130, (0.72, 0.84, 1.0))
 rim = add_area_light("WarmRim", (-8, -6, 5), (-1, 0, 2.4), 5.0, 180, (1.0, 0.72, 0.45))
+interior_fill = add_area_light("InteriorFill", (1.95, 0.35, 2.70), (1.95, 0.35, 1.85), 1.0, 28, (1.0, 0.9, 0.78))
 
 cam_data = bpy.data.cameras.new("Camera")
 cam = bpy.data.objects.new("Camera", cam_data)
@@ -1049,6 +1233,7 @@ if save_blend:
 hero_shot = dict(loc=(11.9, 10.6, 3.7), target=(0.05, 0.0, 2.15), lens=54, fstop=4.2)
 rear_shot = dict(loc=(-11.45, 9.8, 3.95), target=(-0.65, 0.0, 2.2), lens=54, fstop=4.2)
 detail_shot = dict(loc=(-8.2, 7.8, 2.75), target=(-2.0, 0.0, 2.45), lens=72, fstop=3.4)
+interior_shot = dict(loc=(1.58, 0.55, 2.36), target=(4.2, 0.52, 2.27), lens=20, fstop=4.0)
 
 if "--export-glb" in args:
     sys.path.insert(0, SCRIPT_DIR)
@@ -1064,10 +1249,15 @@ elif "--hero" in args:
     render_shot("cemex_front34.png", **hero_shot, samples=24, res=(1024, 576))
 elif "--detail" in args:
     render_shot("cemex_detail_rear.png", **detail_shot, samples=24, res=(1024, 576))
+elif "--interior" in args:
+    render_shot("cemex_interior.png", **interior_shot, samples=24, res=(1024, 576))
+elif "--interior-preview" in args:
+    render_shot("preview_interior.png", **interior_shot, samples=8, res=(640, 360))
 elif "--all" in args:
     render_shot("cemex_front34.png", **hero_shot, samples=24, res=(1024, 576))
     render_shot("cemex_rear34.png", **rear_shot, samples=24, res=(1024, 576))
     render_shot("cemex_detail_rear.png", **detail_shot, samples=24, res=(1024, 576))
+    render_shot("cemex_interior.png", **interior_shot, samples=24, res=(1024, 576))
 else:
     render_shot("cemex_front34.png", **hero_shot, samples=24, res=(1024, 576))
     render_shot("cemex_rear34.png", **rear_shot, samples=24, res=(1024, 576))

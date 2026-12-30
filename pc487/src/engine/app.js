@@ -166,6 +166,8 @@ export function createPc487App({ canvas, havok = null }) {
             .add(right.scale(2.2));
 
         sceneState.playerController.setActive(true);
+        sceneState.vehicleFirstPerson = false;
+        syncViewToggleButtons(sceneState.playerController.firstPerson);
         playerMesh.position.set(
             clamp(target.x, -86, 86),
             1,
@@ -217,6 +219,9 @@ export function createPc487App({ canvas, havok = null }) {
         },
         get playerCharacters() {
             return sceneState.playerController?.characters ?? [];
+        },
+        get vehicleFirstPerson() {
+            return Boolean(sceneState.vehicleFirstPerson);
         },
         setPlayerCharacter(characterId) {
             return switchPlayerCharacter(sceneState, characterId);
@@ -308,6 +313,7 @@ function createScene(engine, canvas, havok = null) {
         dispose: null,
         firstPersonEye: null,
         toggleFirstPerson: null,
+        vehicleFirstPerson: false,
         roads: [],
         buildings: [],
     };
@@ -533,15 +539,7 @@ function getPedestrianCameraMode(playerMesh) {
     return playerMesh.position.x >= OVERWORLD_THRESHOLD_X ? "overworld" : "forest";
 }
 
-function setFirstPersonView(sceneState, next, options = {}) {
-    if (sceneState.cutsceneSystem?.active) {
-        return sceneState.playerController.firstPerson;
-    }
-
-    const requested = typeof next === "boolean" ? next : !sceneState.playerController.firstPerson;
-    const enabled = requested && !sceneState.playerController.isDead;
-    sceneState.playerController.setFirstPerson(enabled);
-
+function syncViewToggleButtons(enabled) {
     const button = document.querySelector("#view-toggle");
     if (button) {
         button.setAttribute("aria-pressed", String(enabled));
@@ -552,6 +550,37 @@ function setFirstPersonView(sceneState, next, options = {}) {
         mobileButton.setAttribute("aria-pressed", String(enabled));
         mobileButton.textContent = enabled ? "3rd" : "1st";
     }
+}
+
+function setFirstPersonView(sceneState, next, options = {}) {
+    if (sceneState.cutsceneSystem?.active) {
+        return sceneState.vehicleFirstPerson || sceneState.playerController.firstPerson;
+    }
+
+    const vehicle = sceneState.vehicleController;
+    if (vehicle?.active) {
+        const hasCockpit = Boolean(vehicle.mesh?.metadata?.driverEye);
+        if (!hasCockpit) {
+            if (!options.silent) {
+                updateInteractionPrompt("Cockpit view is only available in the CEMEX truck", { holdMs: 1100 });
+            }
+            return false;
+        }
+        const current = Boolean(sceneState.vehicleFirstPerson);
+        const enabled = typeof next === "boolean" ? next : !current;
+        sceneState.vehicleFirstPerson = enabled;
+        syncViewToggleButtons(enabled);
+        if (!options.silent) {
+            updateInteractionPrompt(enabled ? "Cockpit view (V to switch back)" : "Chase camera", { holdMs: 1100 });
+        }
+        return enabled;
+    }
+
+    sceneState.vehicleFirstPerson = false;
+    const requested = typeof next === "boolean" ? next : !sceneState.playerController.firstPerson;
+    const enabled = requested && !sceneState.playerController.isDead;
+    sceneState.playerController.setFirstPerson(enabled);
+    syncViewToggleButtons(enabled);
     if (!options.silent && !sceneState.playerController.isDead) {
         updateInteractionPrompt(enabled ? "First-person view (V to switch back)" : "Third-person view", { holdMs: 1100 });
     }
@@ -593,6 +622,36 @@ function createCameraRegionController(sceneState) {
 
         if (!sceneState.aircraftController.active) {
             updateGamepadCamera(sceneState);
+        }
+
+        const vehicle = sceneState.vehicleController;
+        const cockpitActive = Boolean(
+            vehicle?.active
+            && sceneState.vehicleFirstPerson
+            && vehicle.mesh?.metadata?.driverEye
+            && !sceneState.aircraftController.active
+            && !sceneState.npcSystem.activeMount
+        );
+        if (cockpitActive) {
+            if (camera.metadata?.fpActive) {
+                restoreThirdPersonCameraState(sceneState);
+            }
+            applyCameraMode(camera, "firstPerson");
+            updateVehicleCockpitCamera(sceneState, deltaSeconds);
+            return;
+        }
+        if (camera.metadata?.vehicleFpActive) {
+            camera.metadata.vehicleFpActive = false;
+            camera.metadata.vehicleFpPrevYaw = null;
+            camera.lockedTarget = vehicle?.active ? vehicle.mesh : sceneState.playerController.mesh;
+            camera.checkCollisions = true;
+            if (typeof camera.metadata.baseMinZ === "number") {
+                camera.minZ = camera.metadata.baseMinZ;
+            }
+            if (typeof camera.metadata.baseFov === "number") {
+                camera.fov = camera.metadata.baseFov;
+            }
+            camera.metadata.modeName = null;
         }
 
         const firstPersonActive = player.active
@@ -644,6 +703,50 @@ function createCameraRegionController(sceneState) {
             sceneState.scene.onBeforeRenderObservable.remove(observer);
         },
     };
+}
+
+function updateVehicleCockpitCamera(sceneState, deltaSeconds) {
+    const camera = sceneState.camera;
+    const vehicle = sceneState.vehicleController;
+    const mesh = vehicle.mesh;
+    const metadata = camera.metadata ?? (camera.metadata = {});
+    const eye = mesh.metadata?.driverEye;
+    if (!eye) {
+        return;
+    }
+
+    if (!metadata.vehicleFpActive) {
+        metadata.vehicleFpActive = true;
+        metadata.vehicleFpPrevYaw = mesh.rotation.y;
+        metadata.radiusTarget = 0.01;
+        metadata.screenOffsetTarget = 0;
+        camera.lockedTarget = eye;
+        camera.radius = 0.01;
+        camera.beta = Math.PI / 2 - 0.035;
+        camera.alpha = -mesh.rotation.y - Math.PI / 2;
+        camera.checkCollisions = false;
+        if (typeof metadata.baseMinZ === "number") {
+            camera.minZ = Math.min(metadata.baseMinZ, 0.045);
+        }
+    }
+
+    // Keep the cockpit view yaw-relative to the truck while preserving free-look drag offsets.
+    let deltaYaw = mesh.rotation.y - (metadata.vehicleFpPrevYaw ?? mesh.rotation.y);
+    deltaYaw = Math.atan2(Math.sin(deltaYaw), Math.cos(deltaYaw));
+    camera.alpha -= deltaYaw;
+    metadata.vehicleFpPrevYaw = mesh.rotation.y;
+    camera.lockedTarget = eye;
+    camera.radius = 0.01;
+    camera.checkCollisions = false;
+    camera.beta = clamp(camera.beta, BABYLON.Tools.ToRadians(45), BABYLON.Tools.ToRadians(135));
+    if (camera.targetScreenOffset) {
+        const blend = Math.min(1, deltaSeconds * 10);
+        camera.targetScreenOffset.x += (0 - camera.targetScreenOffset.x) * blend;
+        camera.targetScreenOffset.y += (0 - camera.targetScreenOffset.y) * blend;
+    }
+    const baseFov = typeof metadata.baseFov === "number" ? metadata.baseFov : camera.fov;
+    const targetFov = baseFov * 1.06;
+    camera.fov += (targetFov - camera.fov) * Math.min(1, deltaSeconds * 8);
 }
 
 function updateFirstPersonCamera(sceneState, deltaSeconds) {
@@ -920,7 +1023,9 @@ function createTestControls(sceneState) {
         },
         enterVehicle() {
             sceneState.playerController.setActive(false);
-            sceneState.vehicleController.enter();
+            sceneState.vehicleFirstPerson = false;
+            syncViewToggleButtons(false);
+            sceneState.vehicleController.enter(sceneState.vehicleController.primary);
             sceneState.camera.lockedTarget = sceneState.vehicleController.mesh;
             applyCameraMode(sceneState.camera, "vehicle");
             document.querySelector("#game-shell")?.classList.add("is-driving");
@@ -1175,6 +1280,8 @@ function createInteractionController(sceneState) {
             return;
         }
         sceneState.playerController.setActive(false);
+        sceneState.vehicleFirstPerson = false;
+        syncViewToggleButtons(false);
         sceneState.camera.lockedTarget = sceneState.vehicleController.mesh;
         applyCameraMode(sceneState.camera, "vehicle");
         gameShell?.classList.add("is-driving");
@@ -1216,7 +1323,9 @@ function createInteractionController(sceneState) {
 
     function exitVehicle() {
         sceneState.vehicleController.exit(sceneState.playerController.mesh);
+        sceneState.vehicleFirstPerson = false;
         sceneState.playerController.setActive(true);
+        syncViewToggleButtons(sceneState.playerController.firstPerson);
         sceneState.camera.lockedTarget = sceneState.playerController.mesh;
         applyCameraMode(sceneState.camera, getPedestrianCameraMode(sceneState.playerController.mesh));
         gameShell?.classList.remove("is-driving");
