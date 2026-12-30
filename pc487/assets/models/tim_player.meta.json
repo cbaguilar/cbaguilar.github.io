@@ -1,0 +1,232 @@
+{
+  "character": "Tim",
+  "source": "pc487/blender/tim_player.py",
+  "reference_outfit": "light-blue short-sleeve chambray button-up over a burgundy tee insert, black everyday backpack with front zip pocket and carabiner, stone-grey casual shorts, heather-grey crew socks with olive stripes, dark olive/charcoal trail sneakers with tan midsoles, thin dark rectangular glasses",
+  "rest_pose": "A-pose (arms relaxed down/out ~30 deg), built directly in bind pose; facing -Y in Blender, Y-up +Z-forward in glTF",
+  "height_m": {
+    "nominal_hair_top": 1.862,
+    "runtime_scale": 1.06,
+    "in_game_hair_top_m": 1.974,
+    "nominal_eye_line": 1.654
+  },
+  "landmarks_m": {
+    "hip_joint": 0.915,
+    "shoulder_joint": 1.432,
+    "eye_line": 1.654,
+    "head_height_chin_to_crown": 0.252,
+    "sole_z": 0.0
+  },
+  "meshes": {
+    "Tim_Character": {
+      "tris_before": 111264,
+      "tris_after": 25399,
+      "materials": 1,
+      "groups": {
+        "Body": {
+          "tris_before": 45196,
+          "tris_after": 8200
+        },
+        "Clothes": {
+          "tris_before": 38996,
+          "tris_after": 10800
+        },
+        "Headwear": {
+          "tris_before": 27072,
+          "tris_after": 6399
+        }
+      }
+    },
+    "Tim_Pistol": {
+      "tris_before": 1724,
+      "tris_after": 888,
+      "materials": 1,
+      "prop": "compact pistol, hidden in gameplay / weighted to handR"
+    }
+  },
+  "total_tris": 26287,
+  "bones": [
+    "hips",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upperArmL",
+    "forearmL",
+    "handL",
+    "upperArmR",
+    "forearmR",
+    "handR",
+    "thighL",
+    "shinL",
+    "footL",
+    "thighR",
+    "shinR",
+    "footR"
+  ],
+  "bone_count": 17,
+  "skeleton": "TimPlayerRig",
+  "vertex_color_attribute": "Col (CORNER, FLOAT_COLOR, linear RGBA)",
+  "game_materials": {
+    "character": "Tim_VertexColor",
+    "prop": "Tim_PistolMaterial"
+  },
+  "prop_slot": {
+    "node": "Tim_Pistol",
+    "hand_bone": "handR",
+    "hideable": true,
+    "contents": "compact stylized pistol prop (hidden in gameplay; PC487 equips its own weapon meshes)"
+  },
+  "weight_stats": {
+    "Tim_Character": {
+      "verts": 13247,
+      "bad_groups": [],
+      "unweighted": 0,
+      "non_normalized": 0,
+      "max_influences": 3
+    },
+    "Tim_Pistol": {
+      "verts": 470,
+      "bad_groups": [],
+      "unweighted": 0,
+      "non_normalized": 0,
+      "max_influences": 1
+    }
+  },
+  "deform_test": {
+    "handR_move_m": 0.219,
+    "shoeL_move_m": 0.514,
+    "hair_move_m": 0.05
+  },
+  "glb": {
+    "file_bytes": 902324,
+    "bytes_mb": 0.861,
+    "nodes": 20,
+    "node_names": [
+      "head",
+      "neck",
+      "handL",
+      "forearmL",
+      "upperArmL",
+      "handR",
+      "forearmR",
+      "upperArmR",
+      "chest",
+      "spine",
+      "footL",
+      "shinL",
+      "thighL",
+      "footR",
+      "shinR",
+      "thighR",
+      "hips",
+      "Tim_Character",
+      "Tim_Pistol",
+      "TimPlayerRig"
+    ],
+    "meshes": 2,
+    "mesh_names": [
+      "Tim_Character",
+      "Tim_Pistol"
+    ],
+    "skins": 1,
+    "joints": 17,
+    "joint_names": [
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "upperArmL",
+      "forearmL",
+      "handL",
+      "upperArmR",
+      "forearmR",
+      "handR",
+      "thighL",
+      "shinL",
+      "footL",
+      "thighR",
+      "shinR",
+      "footR"
+    ],
+    "materials": 2,
+    "material_names": [
+      "Tim_VertexColor",
+      "Tim_PistolMaterial"
+    ],
+    "primitives": [
+      {
+        "mesh": "Tim_Character",
+        "attributes": [
+          "COLOR_0",
+          "JOINTS_0",
+          "NORMAL",
+          "POSITION",
+          "WEIGHTS_0"
+        ],
+        "material": 0,
+        "tris": 25397,
+        "has_color0": true
+      },
+      {
+        "mesh": "Tim_Pistol",
+        "attributes": [
+          "COLOR_0",
+          "JOINTS_0",
+          "NORMAL",
+          "POSITION",
+          "WEIGHTS_0"
+        ],
+        "material": 1,
+        "tris": 888,
+        "has_color0": true
+      }
+    ],
+    "animations": 0,
+    "textures": 0,
+    "images": 0,
+    "total_tris": 26285
+  },
+  "notes": [
+    "Added to pc487/src/engine/player.js PLAYER_CHARACTERS via timPlayerModel.js; Christian stays the default/primary player, Tim is selectable with the PC: button / P key or ?player=tim.",
+    "Sharp jawline is built into the analytic head surface (gonial corners, hollow cheek planes, flat forward jaw, projected chin) and checked in front, 3/4 and profile renders.",
+    "No textures, image maps, transparency or alpha cards; one vertex-colored opaque PBR material per mesh, COLOR_0 on both primitives.",
+    "Hero renders use a temporary armature pose that is cleared before saving the high-res blend, game blend and GLB."
+  ],
+  "qa": {
+    "environment": "Firefox Wayland kiosk (port 9222), 1280x800, live http://127.0.0.1:5173/pc487/",
+    "default_spawn": "Christian remains the default on /pc487/; roster order is Christian -> Tim -> Danny -> Benji; ?player=tim (aliases timothy/timmy) spawns Tim directly.",
+    "kiosk_fps_idle": {
+      "tim_steady": 60.25,
+      "tim_first_instrumented_sample": 59.15,
+      "christian": 60.44,
+      "danny": 60.14,
+      "benji": 60.06
+    },
+    "draw_calls_per_frame_same_view": {
+      "tim_steady": 35,
+      "christian": 36,
+      "danny": 35,
+      "benji": 35,
+      "note": "35 steady-state draw calls for Tim at the same idle view as Danny/Benji; the first loaded sample showed 47 while the page/world was still warming up, then settled to 35."
+    },
+    "normal_load_console": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "fallback_test": "corrupt tim_player.glb on ?player=tim -> loader warning, automatic fallback to christian_glb (17 bones, enabled)",
+    "verified_states": [
+      "spawn as Tim via ?player=tim at ~1.97 m, soles on ground",
+      "idle front/back/side",
+      "pistol idle hangs down + aim + fire (shotsFired +1)",
+      "crouch/uncrouch with hips drop (hips y 0.663, feet near ground)",
+      "walk/run/jump/landing",
+      "stick/rock/AK/pistol mounts in right hand",
+      "first-person hide/viewmodel/restore",
+      "cutscene lying + dazed poses",
+      "death overlay then respawn at origin (0,1,0), health 100, model intact",
+      "vehicle teleport -> E enter hides character -> E exit restores character",
+      "live switcher Tim -> Christian -> Danny -> Benji -> Tim"
+    ]
+  }
+}

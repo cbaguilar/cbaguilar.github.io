@@ -12,6 +12,7 @@ import { createRiggedHumanoid } from "./rigged.js";
 import { loadCousinPlayerModel } from "./cousinPlayerModel.js";
 import { loadDannyPlayerModel } from "./dannyPlayerModel.js";
 import { loadChristianPlayerModel } from "./christianPlayerModel.js";
+import { loadTimPlayerModel } from "./timPlayerModel.js";
 
 const PLAYER_HEIGHT = 2;
 const PLAYER_HALF_HEIGHT = PLAYER_HEIGHT / 2;
@@ -40,6 +41,14 @@ const PLAYER_CHARACTERS = [
         source: "christian_glb",
         aliases: ["chr", "chris", "frog", "frogboy", "froghat"],
         loader: loadChristianPlayerModel,
+    },
+    {
+        id: "tim",
+        label: "Tim",
+        shortLabel: "Tim",
+        source: "tim_glb",
+        aliases: ["timothy", "timmy"],
+        loader: loadTimPlayerModel,
     },
     {
         id: "danny",
