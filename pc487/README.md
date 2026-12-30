@@ -34,8 +34,9 @@ hidden prop slot; PC487's own equipped weapons are placed in the character's rig
 button / `P` key cycles Christian → Danny → Benji without resetting inventory or the equipped gun.
 `?player=christian`, `?player=danny`, or `?player=benji` (alias `?player=cousin` / `?player=benjamin`)
 picks the starting PC, and the last choice is kept in the URL. If GLBs fail to load the game falls back
-to the older procedural humanoid. See `pc487/blender/DANNY_README.md`, `pc487/blender/cousin_README.md`,
-and `pc487/assets/models/christian_player.meta.json` for Blender source/export notes.
+to the older procedural humanoid. See `pc487/blender/CHRISTIAN_README.md`, `pc487/blender/DANNY_README.md`,
+`pc487/blender/cousin_README.md`, and `pc487/assets/models/christian_player.meta.json` for Blender
+source/export/integration notes.
 
 ## Controls
 

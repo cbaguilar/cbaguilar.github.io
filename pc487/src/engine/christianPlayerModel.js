@@ -230,11 +230,13 @@ export async function loadChristianPlayerModel(scene, proxyMesh) {
     model.usesImportedSkeleton = true;
     model.christianProp = pistolMesh;
     model.christianCharacter = characterMesh;
+    // Socket-local weapon offsets calibrated for this mesh's right palm (socket rotates with
+    // the gun-arm pitch; +Y local points into the closed palm in both idle and aim poses).
     model.weaponMount = {
-        pistol: { position: [0.0, -0.07, 0.085], scale: 1.0 },
-        longGun: { position: [0.02, -0.04, 0.16], scale: 1.0 },
-        rock: { position: [0.0, -0.34, 0.08], scale: 1.0 },
-        stick: { position: [0.02, -0.04, 0.16], scale: 1.0 },
+        pistol: { position: [0.0, 0.072, -0.004], scale: 1.0 },
+        ak: { position: [0.0, 0.072, 0.004], scale: 1.0 },
+        rock: { position: [0.0, 0.072, 0.010], scale: 0.82 },
+        stick: { position: [0.0, 0.072, 0.0], scale: 1.0 },
     };
     model.updateHandSocket = (playerMesh) => {
         const hand = jointNodes.handR;
@@ -246,7 +248,13 @@ export async function loadChristianPlayerModel(scene, proxyMesh) {
         const proxyInv = BABYLON.Matrix.Invert(playerMesh.getWorldMatrix());
         const local = BABYLON.Vector3.TransformCoordinates(world, proxyInv);
         model.rightHandSocket.position.copyFrom(local);
-        model.rightHandSocket.rotation.x = -model.socketPitch;
+        // PC487 raises the weapon arm with negative rightArmX (socketPitch). For this mesh
+        // the standard -socketPitch contract would leave the pistol pointing straight up at
+        // idle, so map the pitch from a 180-degree rest flip: the pistol hangs down at idle
+        // (socketPitch ~ 0) and levels forward when aiming/firing (socketPitch ~ -1.3..-1.45).
+        // This is the same socket behavior the -socketPitch contract gives when the gun is
+        // authored barrel-down at rest; it keeps the weapon socket fixed to handR.
+        model.rightHandSocket.rotation.x = Math.PI + 1.09 * (model.socketPitch ?? 0);
     };
 
     return model;

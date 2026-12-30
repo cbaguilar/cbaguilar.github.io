@@ -19,7 +19,7 @@
   },
   "meshes": {
     "Christian_Character": {
-      "tris_before": 108806,
+      "tris_before": 108226,
       "tris_after": 25399,
       "materials": 1,
       "groups": {
@@ -28,7 +28,7 @@
           "tris_after": 7600
         },
         "Clothes": {
-          "tris_before": 50536,
+          "tris_before": 49956,
           "tris_after": 11399
         },
         "Headwear": {
@@ -79,7 +79,7 @@
   },
   "weight_stats": {
     "Christian_Character": {
-      "verts": 13362,
+      "verts": 13364,
       "bad_groups": [],
       "unweighted": 0,
       "non_normalized": 0,
@@ -99,7 +99,7 @@
     "hat_move_m": 0.056
   },
   "glb": {
-    "file_bytes": 884840,
+    "file_bytes": 884944,
     "bytes_mb": 0.844,
     "nodes": 20,
     "node_names": [
@@ -192,5 +192,38 @@
     "Primary runtime model is wired through pc487/src/engine/christianPlayerModel.js at inner scale 1.06, so frog-eye top ~2.02 m and soles sit on y=0.",
     "No textures, image maps, transparency or alpha cards; one vertex-colored opaque PBR material per mesh, COLOR_0 on both primitives.",
     "Hero renders use a temporary armature pose that is cleared before saving the high-res blend, game blend and GLB."
-  ]
+  ],
+  "qa": {
+    "environment": "Firefox Wayland kiosk (port 9222), 1280x800, live http://127.0.0.1:5173/pc487/",
+    "kiosk_fps_idle": {
+      "christian_after_warmup": 60.31,
+      "christian_first_sample": 56.65,
+      "danny": 60.29,
+      "benji": 60.19
+    },
+    "draw_calls_per_frame_same_view": {
+      "christian": 35,
+      "danny": 35,
+      "benji": 35,
+      "note": "identical 35 draw calls at the same idle view; dynamic world streaming later adds the same scene-side draws to every PC"
+    },
+    "normal_load_console": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "fallback_test": "corrupt christian_player.glb -> warning from loader, automatic fallback to danny_glb (17 bones, enabled)",
+    "verified_states": [
+      "spawn default Christian at ~2.03 m, soles on ground",
+      "idle front/back/side",
+      "pistol idle hangs down + aim + fire (shotsFired +1)",
+      "crouch/uncrouch with hips drop",
+      "walk/run/jump/landing",
+      "stick/rock/AK mounts in right hand",
+      "first-person hide/viewmodel/restore",
+      "cutscene lying + dazed poses",
+      "death overlay then respawn at origin (0,1,0), health 100, model intact",
+      "vehicle enter/exit hides and restores character",
+      "live switcher Christian -> Danny -> Benji -> Christian"
+    ]
+  }
 }

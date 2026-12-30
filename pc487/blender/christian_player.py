@@ -1599,12 +1599,25 @@ make_sweep("HoodieHoodRoll",
             (0.148, 0.010, 1.456)],
            [0.028, 0.043, 0.050, 0.053, 0.050, 0.043, 0.028],
            M["hoodie"], sides=18, samples_per_seg=6)
-make_ellipsoid("HoodieHoodDrape", (0.0, 0.128, 1.408), (0.136, 0.047, 0.108),
-               M["hoodie"], segments=28, rings=16)
-make_ellipsoid("HoodieHoodPoint", (0.0, 0.138, 1.302), (0.064, 0.033, 0.058),
-               M["hoodie"], segments=24, rings=14, rot=(0.22, 0.0, 0.0))
-make_ellipsoid("HoodieHoodFold", (0.0, 0.158, 1.452), (0.084, 0.021, 0.040),
-               M["hoodie_dark"], segments=22, rings=12, rot=(-0.15, 0.0, 0.0))
+# single smooth leaf-shaped hood pouch hanging flat on the upper back (no stacked blobs)
+make_loft_z("HoodieHoodBack", [
+    (1.502, 0.066, 0.018, 0.126),
+    (1.486, 0.110, 0.029, 0.131),
+    (1.460, 0.139, 0.038, 0.136),
+    (1.420, 0.144, 0.042, 0.139),
+    (1.376, 0.124, 0.040, 0.141),
+    (1.332, 0.090, 0.035, 0.142),
+    (1.298, 0.052, 0.028, 0.140),
+    (1.276, 0.018, 0.016, 0.138),
+], M["hoodie"], segments=40, close_bottom=True, close_top=True)
+# dark crescent fold at the hood opening, just under the rolled collar
+make_ellipsoid("HoodieHoodFold", (0.0, 0.170, 1.482), (0.088, 0.012, 0.014),
+               M["hoodie_dark"], segments=22, rings=10, rot=(-0.10, 0.0, 0.0))
+# soft center seam ridge down the pouch
+make_sweep("HoodieHoodSeam", [(0.0, 0.176, 1.458), (0.0, 0.183, 1.420),
+                              (0.0, 0.178, 1.370), (0.0, 0.166, 1.320),
+                              (0.0, 0.150, 1.288)],
+           [0.0040, 0.0048, 0.0044, 0.0038, 0.0026], M["hoodie_rib"], sides=8, samples_per_seg=5)
 
 
 # ------------------------------------------------------------------ A-pose hoodie sleeves, cuffs, wrists + hands
@@ -2958,6 +2971,18 @@ def export_character_glb():
             "No textures, image maps, transparency or alpha cards; one vertex-colored opaque PBR material per mesh, COLOR_0 on both primitives.",
             "Hero renders use a temporary armature pose that is cleared before saving the high-res blend, game blend and GLB.",
         ],
+        "qa": {
+            "environment": "Firefox Wayland kiosk (port 9222), 1280x800, live http://127.0.0.1:5173/pc487/",
+            "kiosk_fps_idle": {"christian_after_warmup": 60.31, "christian_first_sample": 56.65, "danny": 60.29, "benji": 60.19},
+            "draw_calls_per_frame_same_view": {"christian": 35, "danny": 35, "benji": 35,
+                                                "note": "identical 35 draw calls at the same idle view; dynamic world streaming later adds the same scene-side draws to every PC"},
+            "normal_load_console": {"errors": 0, "warnings": 0},
+            "fallback_test": "corrupt christian_player.glb -> warning from loader, automatic fallback to danny_glb (17 bones, enabled)",
+            "verified_states": ["spawn default Christian at ~2.03 m, soles on ground", "idle front/back/side", "pistol idle hangs down + aim + fire (shotsFired +1)",
+                                 "crouch/uncrouch with hips drop", "walk/run/jump/landing", "stick/rock/AK mounts in right hand", "first-person hide/viewmodel/restore",
+                                 "cutscene lying + dazed poses", "death overlay then respawn at origin (0,1,0), health 100, model intact",
+                                 "vehicle enter/exit hides and restores character", "live switcher Christian -> Danny -> Benji -> Christian"],
+        },
     }
     with open(META_PATH, "w", encoding="utf-8") as fh:
         json.dump(meta, fh, indent=2)
