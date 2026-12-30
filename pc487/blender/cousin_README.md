@@ -3,8 +3,8 @@
 `cousin_player.py` builds a stylized player character based on the reference photos:
 
 - dark curly top (dense ringlet/clump curls) with short faded sides and sideburns
-- warm light-medium tan skin, brown eyes, thick dark brows, medium nose, full lips
-- thin mustache + trimmed chin goatee
+- warm light-medium tan skin, brown eyes, thick dark brows, straight nose with defined tip, defined cheekbones/jawline, medium lips
+- thin neat mustache + trimmed chin goatee grown on the sampled face surface (no floating stubble strokes)
 - black crew-neck tee with white script **Dirtbags** chest print, underline and LB monogram
 - light-blue loose straight jeans with cuffs and side seams
 - black stripe sneakers with off-white soles

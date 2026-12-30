@@ -530,9 +530,9 @@ def shirt_front_y(x, z):
 make_loft_z("TeeBody", TORSO_SECTIONS, M["shirt"], segments=44, wave=0.008, seed=3)
 # collar rib
 make_loft_z("TeeCollar", [
-    (1.458, 0.073, 0.065, -0.003),
-    (1.469, 0.08, 0.071, -0.003),
-    (1.492, 0.078, 0.069, -0.003),
+    (1.448, 0.072, 0.064, -0.003),
+    (1.458, 0.079, 0.07, -0.003),
+    (1.477, 0.076, 0.067, -0.003),
 ], M["shirt"], segments=36)
 # tee hem seam
 make_loft_z("TeeHem", [
@@ -708,22 +708,47 @@ def build_metaball(name, elements, mat, resolution=0.0045):
 
 
 face_elements = [
-    ((0.0, 0.012, 1.658), (0.081, 0.093, 0.102), 2.0),   # cranium
-    ((0.0, -0.004, 1.588), (0.075, 0.078, 0.062), 1.8),  # jaw
-    ((0.0, -0.050, 1.548), (0.04, 0.044, 0.032), 2.0),   # chin
-    ((0.046, -0.044, 1.598), (0.027, 0.033, 0.04), 1.2),   # cheek L
-    ((-0.046, -0.044, 1.598), (0.027, 0.033, 0.04), 1.2),  # cheek R
-    ((0.054, -0.016, 1.58), (0.014, 0.025, 0.028), 1.1),   # jaw corner L
-    ((-0.054, -0.016, 1.58), (0.014, 0.025, 0.028), 1.1),  # jaw corner R
-    ((0.0, -0.085, 1.635), (0.013, 0.023, 0.04), 1.8),   # nose bridge
-    ((0.0, -0.098, 1.591), (0.020, 0.022, 0.018), 2.0),  # nose tip
-    ((0.018, -0.091, 1.583), (0.012, 0.014, 0.0105), 1.4),  # ala L
-    ((-0.018, -0.091, 1.583), (0.012, 0.014, 0.0105), 1.4), # ala R
-    ((0.0, -0.068, 1.556), (0.029, 0.025, 0.018), 1.4),  # muzzle/lips
-    ((0.0, 0.006, 1.505), (0.058, 0.061, 0.088), 1.8),   # neck blend
-    ((0.0, -0.068, 1.686), (0.055, 0.015, 0.012), 0.9),  # brow ridge
+    ((0.0, 0.012, 1.658), (0.079, 0.092, 0.102), 2.0),   # cranium
+    ((0.0, -0.004, 1.588), (0.068, 0.076, 0.062), 1.8),  # jaw
+    ((0.0, -0.052, 1.548), (0.035, 0.043, 0.031), 2.0),  # chin projection
+    ((0.050, -0.047, 1.622), (0.023, 0.024, 0.018), 1.2),   # cheekbone L
+    ((-0.050, -0.047, 1.622), (0.023, 0.024, 0.018), 1.2),  # cheekbone R
+    ((0.042, -0.042, 1.586), (0.017, 0.025, 0.029), 1.1),   # hollow cheek L
+    ((-0.042, -0.042, 1.586), (0.017, 0.025, 0.029), 1.1),  # hollow cheek R
+    ((0.060, -0.020, 1.578), (0.013, 0.026, 0.023), 1.2),   # jaw angle L
+    ((-0.060, -0.020, 1.578), (0.013, 0.026, 0.023), 1.2),  # jaw angle R
+    ((0.050, -0.041, 1.557), (0.012, 0.024, 0.020), 1.3),   # jawline L
+    ((-0.050, -0.041, 1.557), (0.012, 0.024, 0.020), 1.3),  # jawline R
+    ((0.0, -0.084, 1.635), (0.012, 0.021, 0.041), 1.8),  # long straight nose bridge
+    ((0.0, -0.100, 1.592), (0.019, 0.021, 0.017), 2.0),  # nose tip
+    ((0.017, -0.092, 1.584), (0.011, 0.013, 0.010), 1.4),   # ala L
+    ((-0.017, -0.092, 1.584), (0.011, 0.013, 0.010), 1.4),  # ala R
+    ((0.0, -0.068, 1.556), (0.029, 0.024, 0.017), 1.4),  # muzzle/lips
+    ((0.0, 0.006, 1.505), (0.056, 0.06, 0.086), 1.8),    # neck blend
+    ((0.0, -0.070, 1.686), (0.051, 0.014, 0.011), 0.9),  # brow ridge
 ]
 build_metaball("CousinHead", face_elements, M["skin"], resolution=0.0042)
+HEAD_SURFACE = [(v.co.x, v.co.y, v.co.z) for v in bpy.data.objects["CousinHead"].data.vertices if v.co.y < 0.03]
+
+
+def front_surface_y(x, z):
+    best = None
+    best_d = 1e9
+    for px, py, pz in HEAD_SURFACE:
+        d = (px - x) ** 2 + (pz - z) ** 2
+        if d < best_d and py < 0.0:
+            # prefer the frontmost surface near this x/z cell
+            if d < 0.00009:
+                if best is None or py < best:
+                    best = py
+            if d < best_d:
+                best_d = d
+    if best is not None:
+        return best
+    # fallback: nearest front vertex weighted
+    pts = [p for p in HEAD_SURFACE if p[1] < 0.0]
+    pts.sort(key=lambda p: (p[0] - x) ** 2 + (p[2] - z) ** 2)
+    return pts[0][1] if pts else None
 
 # ears
 for side in (-1, 1):
@@ -735,76 +760,105 @@ for side in (-1, 1):
 
 # eyes (open, brown, relaxed lids)
 for side in (-1, 1):
-    ex = side * 0.031
-    make_ellipsoid(f"EyeWhite{side}", (ex, -0.0825, 1.650), (0.0121, 0.0102, 0.0074), M["eye_white"], segments=24, rings=12)
-    make_ellipsoid(f"Iris{side}", (ex, -0.0932, 1.6495), (0.0068, 0.0022, 0.0068), M["iris"], segments=22, rings=8)
-    make_ellipsoid(f"Pupil{side}", (ex, -0.0957, 1.6495), (0.0038, 0.0015, 0.0038), M["pupil"], segments=16, rings=6)
-    make_ellipsoid(f"Glint{side}", (ex - side * 0.0016, -0.0972, 1.652), (0.00115, 0.0006, 0.00115), M["glint"], segments=10, rings=6)
-    # upper eyelid sits at the top rim, lash line frames the eye
-    pts_up = [(side * 0.0145, -0.0825, 1.6576), (side * 0.029, -0.088, 1.6598), (side * 0.0438, -0.0842, 1.6578), (side * 0.0502, -0.0745, 1.6518)]
-    make_sweep(f"UpperLid{side}", pts_up, [0.0023, 0.0037, 0.0032, 0.0019], M["skin"], sides=10, samples_per_seg=5)
-    pts_lash = [(side * 0.016, -0.0868, 1.6556), (side * 0.0302, -0.0916, 1.6568), (side * 0.0452, -0.0882, 1.6546)]
-    make_sweep(f"LashLine{side}", pts_lash, [0.0009, 0.0014, 0.0009], M["hair"], sides=6, samples_per_seg=4)
-    pts_low = [(side * 0.018, -0.085, 1.6430), (side * 0.0302, -0.0896, 1.6416), (side * 0.0438, -0.0855, 1.6433)]
-    make_sweep(f"LowerLid{side}", pts_low, [0.0012, 0.0017, 0.0011], M["skin"], sides=8, samples_per_seg=4)
-    # thick eyebrows, subtle arch, lower and straighter
+    ex = side * 0.0305
+    make_ellipsoid(f"EyeWhite{side}", (ex, -0.0835, 1.6505), (0.0117, 0.0098, 0.0066), M["eye_white"], segments=24, rings=12)
+    make_ellipsoid(f"Iris{side}", (ex, -0.093, 1.650), (0.0062, 0.0020, 0.0062), M["iris"], segments=22, rings=8)
+    make_ellipsoid(f"Pupil{side}", (ex, -0.095, 1.650), (0.0034, 0.0014, 0.0034), M["pupil"], segments=16, rings=6)
+    make_ellipsoid(f"Glint{side}", (ex - side * 0.0015, -0.0963, 1.6522), (0.00105, 0.0006, 0.00105), M["glint"], segments=10, rings=6)
+    # almond eyelids: slightly hooded top lid, sharper eye corners
+    pts_up = [(side * 0.0148, -0.0835, 1.6568), (side * 0.029, -0.0886, 1.6586), (side * 0.0432, -0.085, 1.6568), (side * 0.0502, -0.0755, 1.6518)]
+    make_sweep(f"UpperLid{side}", pts_up, [0.0020, 0.0032, 0.0029, 0.0017], M["skin"], sides=10, samples_per_seg=5)
+    pts_crease = [(side * 0.0155, -0.0845, 1.6600), (side * 0.0285, -0.0892, 1.6622), (side * 0.0430, -0.0855, 1.6604), (side * 0.0495, -0.077, 1.6558)]
+    make_sweep(f"EyelidCrease{side}", pts_crease, [0.0007, 0.0010, 0.0008, 0.0005], M["skin_dark"], sides=6, samples_per_seg=4)
+    pts_lash = [(side * 0.0160, -0.0868, 1.6548), (side * 0.0298, -0.0914, 1.6559), (side * 0.0448, -0.0884, 1.6540)]
+    make_sweep(f"LashLine{side}", pts_lash, [0.0008, 0.0013, 0.0008], M["hair"], sides=6, samples_per_seg=4)
+    pts_low = [(side * 0.0175, -0.0855, 1.6440), (side * 0.0300, -0.0898, 1.6428), (side * 0.0438, -0.086, 1.6442)]
+    make_sweep(f"LowerLid{side}", pts_low, [0.0011, 0.0016, 0.0010], M["skin"], sides=8, samples_per_seg=4)
+    # crisp, thick, slightly angled brows sitting close to the eyes
     pts_brow = [
-        (side * 0.010, -0.094, 1.6665),
-        (side * 0.026, -0.097, 1.6715),
-        (side * 0.044, -0.092, 1.6705),
-        (side * 0.060, -0.082, 1.6635),
+        (side * 0.010, -0.095, 1.6650),
+        (side * 0.026, -0.098, 1.6708),
+        (side * 0.044, -0.093, 1.6700),
+        (side * 0.060, -0.083, 1.6628),
     ]
-    make_sweep(f"Brow{side}", pts_brow, [0.0042, 0.0055, 0.0043, 0.0020], M["hair"], sides=12, samples_per_seg=6)
+    make_sweep(f"Brow{side}", pts_brow, [0.0040, 0.0052, 0.0042, 0.0018], M["hair"], sides=12, samples_per_seg=6)
     rnd = random.Random(31 + side)
-    for k in range(9):
-        t = k / 8
-        bx = side * (0.012 + t * 0.045)
-        bz = 1.667 + 0.0055 * math.sin(t * math.pi) + (rnd.random() - 0.5) * 0.002
-        by = -0.0955 + t * 0.012
-        make_tube(f"BrowHair{side}{k}", (bx - side * 0.004, by, bz - 0.001), (bx + side * 0.004, by - 0.0015, bz + 0.0022), 0.0012, 0.0006, M["hair"], segments=5)
+    for k in range(15):
+        t = k / 14
+        bx = side * (0.011 + t * 0.046)
+        bz = 1.666 + 0.0055 * math.sin(t * math.pi) + (rnd.random() - 0.5) * 0.0022
+        by = -0.0965 + t * 0.012
+        make_tube(f"BrowHair{side}{k}", (bx - side * 0.0035, by, bz - 0.0012), (bx + side * 0.004, by - 0.0015, bz + 0.0024), 0.0011, 0.0005, M["hair"], segments=5)
 
 # nostrils
 for side in (-1, 1):
-    make_ellipsoid(f"Nostril{side}", (side * 0.011, -0.104, 1.5765), (0.0048, 0.0028, 0.003), M["mouth"], segments=10, rings=5)
+    make_ellipsoid(f"Nostril{side}", (side * 0.0105, -0.106, 1.577), (0.0044, 0.0026, 0.0028), M["mouth"], segments=10, rings=5)
 
 # lips (medium, natural, slight smile)
-make_sweep("UpperLip", [(-0.025, -0.093, 1.547), (-0.014, -0.101, 1.5505), (-0.005, -0.1035, 1.552), (0.0, -0.104, 1.551), (0.005, -0.1035, 1.552), (0.014, -0.101, 1.5505), (0.025, -0.093, 1.5478)], [0.0022, 0.0034, 0.0038, 0.0036, 0.0038, 0.0034, 0.0022], M["lip"], sides=12, samples_per_seg=4)
-make_sweep("LowerLip", [(-0.023, -0.094, 1.543), (-0.012, -0.100, 1.5408), (0.0, -0.1025, 1.5395), (0.012, -0.100, 1.5408), (0.023, -0.094, 1.543)], [0.0024, 0.0044, 0.0051, 0.0044, 0.0024], M["lip"], sides=12, samples_per_seg=4)
-make_sweep("MouthLine", [(-0.026, -0.093, 1.5475), (-0.014, -0.101, 1.546), (0.0, -0.104, 1.5452), (0.014, -0.101, 1.546), (0.026, -0.093, 1.548)], [0.0009, 0.0012, 0.0014, 0.0012, 0.0009], M["mouth"], sides=6, samples_per_seg=4)
+make_sweep("UpperLip", [(-0.027, -0.0915, 1.5482), (-0.015, -0.100, 1.5508), (-0.0055, -0.1028, 1.5520), (0.0, -0.1034, 1.5512), (0.0055, -0.1028, 1.5520), (0.015, -0.100, 1.5508), (0.027, -0.0915, 1.5490)], [0.0018, 0.0028, 0.0031, 0.0029, 0.0031, 0.0028, 0.0018], M["lip"], sides=12, samples_per_seg=4)
+make_sweep("LowerLip", [(-0.0245, -0.0925, 1.5432), (-0.013, -0.0992, 1.5410), (0.0, -0.1018, 1.5398), (0.013, -0.0992, 1.5410), (0.0245, -0.0925, 1.5435)], [0.0020, 0.0038, 0.0044, 0.0038, 0.0020], M["lip"], sides=12, samples_per_seg=4)
+make_sweep("MouthLine", [(-0.028, -0.0915, 1.5472), (-0.015, -0.1000, 1.5460), (0.0, -0.1034, 1.5453), (0.015, -0.1000, 1.5460), (0.028, -0.0915, 1.5480)], [0.0008, 0.0010, 0.0012, 0.0010, 0.0008], M["mouth"], sides=6, samples_per_seg=4)
+# philtrum definition
+make_sweep("Philtrum", [(0.0, -0.095, 1.566), (0.0, -0.1005, 1.557), (0.0, -0.1015, 1.553)], [0.0012, 0.0016, 0.0012], M["skin_dark"], sides=6, samples_per_seg=4)
 
-# thin mustache
+# thin neat mustache
 for side in (-1, 1):
     pts_m = [
-        (side * 0.002, -0.1048, 1.5595),
-        (side * 0.014, -0.1025, 1.559),
-        (side * 0.028, -0.095, 1.554),
-        (side * 0.036, -0.087, 1.546),
+        (side * 0.0015, -0.1030, 1.5588),
+        (side * 0.014, -0.1008, 1.5586),
+        (side * 0.028, -0.0938, 1.5548),
+        (side * 0.037, -0.0855, 1.5478),
     ]
-    make_sweep(f"Mustache{side}", pts_m, [0.0034, 0.0037, 0.003, 0.0012], M["hair"], sides=10, samples_per_seg=5)
+    make_sweep(f"Mustache{side}", pts_m, [0.0029, 0.0032, 0.0026, 0.0010], M["hair"], sides=10, samples_per_seg=5)
     rnd = random.Random(70 + side)
-    for k in range(14):
+    for k in range(20):
         t = rnd.random()
-        mx = side * (0.005 + t * 0.029)
-        mz = 1.5595 - t * 0.009 + (rnd.random() - 0.5) * 0.002
-        my = -0.1035 + t * 0.014
-        dx = side * (0.003 + rnd.random() * 0.004)
-        make_tube(f"MustacheHair{side}{k}", (mx, my, mz), (mx + dx, my + 0.001, mz - 0.0035 - rnd.random() * 0.002), 0.0011, 0.0005, M["hair"], segments=5)
+        mx = side * (0.004 + t * 0.030)
+        mz = 1.5590 - t * 0.0095 + (rnd.random() - 0.5) * 0.0022
+        my = -0.1022 + t * 0.0155
+        dx = side * (0.003 + rnd.random() * 0.0035)
+        make_tube(f"MustacheHair{side}{k}", (mx, my, mz), (mx + dx, my + 0.001, mz - 0.0032 - rnd.random() * 0.002), 0.00095, 0.00045, M["hair"], segments=5)
 
-# trimmed chin goatee hugging the chin (no dangling strands or floating stubble)
+# chin goatee + jaw stubble grown directly on the sampled face surface
 rnd = random.Random(2024)
-make_ellipsoid("GoateeBase", (0.0, -0.079, 1.512), (0.016, 0.008, 0.011), M["hair_soft"], segments=22, rings=12)
-for k in range(22):
-    x = (rnd.random() - 0.5) * 0.032
-    z = 1.526 + rnd.random() * 0.011
-    y = -0.094 - 0.005 * math.cos(x * 32)
-    make_tube(f"GoateeA{k}", (x, y, z), (x + (rnd.random() - 0.5) * 0.002, y - 0.0012, z - 0.003 - rnd.random() * 0.0025), 0.0011, 0.0005, M["hair"], segments=5)
-for k in range(86):
-    x = (rnd.random() - 0.5) * 0.052
-    if abs(x) > 0.026:
+
+
+def hair_on_surface(name, x, z, length, rad0, rad1, mat, drift=0.0, normal_offset=0.0012):
+    y0 = front_surface_y(x, z)
+    if y0 is None:
+        return
+    x2 = x + drift
+    z2 = z - length
+    y2 = front_surface_y(x2, z2)
+    if y2 is None:
+        y2 = y0 - 0.001
+    # keep the tip outside the body surface so hairs never disappear inside the chin
+    y2 = min(y2, y0) - normal_offset
+    make_tube(name, (x, y0 - normal_offset, z), (x2, y2, z2), rad0, rad1, mat, segments=5)
+
+
+# soul patch just under the lower lip
+for k in range(34):
+    x = (rnd.random() - 0.5) * 0.03
+    z = 1.529 + rnd.random() * 0.01
+    hair_on_surface(f"SoulPatch{k}", x, z, 0.003 + rnd.random() * 0.0022, 0.00095, 0.0004, M["hair"], (rnd.random() - 0.5) * 0.0018)
+# trimmed chin goatee: dense, close to the chin, no long drips
+for k in range(190):
+    t = rnd.random()
+    x = (rnd.random() - 0.5) * 0.062
+    limit = 0.03 * (0.72 + 0.28 * t)
+    if abs(x) > limit:
         continue
-    z = 1.508 + rnd.random() * 0.025
-    y_surface = -0.084 - 0.014 * math.cos((x / 0.029) * math.pi * 0.5) - (1.525 - z) * 0.22
-    make_tube(f"ChinBeard{k}", (x, y_surface, z), (x + (rnd.random() - 0.5) * 0.0025 + x * 0.1, y_surface - 0.001, z - 0.0035 - rnd.random() * 0.003), 0.0011, 0.0005, M["hair"], segments=5)
+    z = 1.508 + t * 0.03
+    if z < 1.503:
+        continue
+    length = 0.0038 + rnd.random() * 0.0042
+    hair_on_surface(f"ChinBeard{k}", x, z, length, 0.00115, 0.0005, M["hair"], (rnd.random() - 0.5) * 0.0026 + x * 0.04, 0.0015)
+# tiny inner chin shadow hairs at the very bottom of the chin
+for k in range(40):
+    x = (rnd.random() - 0.5) * 0.04
+    z = 1.503 + rnd.random() * 0.012
+    hair_on_surface(f"ChinUnder{k}", x, z, 0.0025 + rnd.random() * 0.0025, 0.0009, 0.0004, M["hair_soft"], (rnd.random() - 0.5) * 0.002, 0.001)
 
 # ---------------- curly hair with fade
 # fade base cap around top/back/sides (short hair) + full curl base
@@ -934,14 +988,15 @@ for k in range(170):
 
 # scale the whole head group slightly for better adult proportions
 HEAD_PREFIXES = ("CousinHead", "Ear", "Sideburn", "EyeWhite", "Iris", "Pupil", "Glint", "UpperLid",
-                 "LashLine", "LowerLid", "Brow", "Nostril", "UpperLip", "LowerLip", "MouthLine",
-                 "Mustache", "Goatee", "ChinBeard", "Stubble", "HairFadeSides", "HairTopBase",
-                 "CousinCurls", "HairFuzz", "HairClump", "HairFadeSidePatch")
+                 "EyelidCrease", "LashLine", "LowerLid", "Brow", "Nostril", "UpperLip", "LowerLip",
+                 "MouthLine", "Philtrum", "Mustache", "Goatee", "ChinBeard", "SoulPatch", "JawStubble",
+                 "CheekStubble", "Stubble", "HairFadeSides", "HairTopBase", "CousinCurls", "HairFuzz",
+                 "HairClump", "HairFadeSidePatch")
 bpy.context.view_layer.update()
 pivot = Vector((0.0, 0.0, 1.50))
 head_mat = (
     Matrix.Translation(pivot)
-    @ Matrix.Diagonal((1.16, 1.08, 1.065, 1.0))
+    @ Matrix.Diagonal((1.075, 1.055, 1.085, 1.0))
     @ Matrix.Translation(-pivot)
 )
 for obj in list(scene.objects):
@@ -955,13 +1010,13 @@ make_box("Floor", (0, -1.6, -0.06), (8.0, 8.0, 0.12), M["floor"], bevel=0.0, smo
 make_box("Baseboard", (0, 1.42, 0.06), (7.0, 0.04, 0.12), M["art_line"], bevel=0.01)
 # plaster wall texture bump via noise already in material
 # arch wall art behind (left side)
-make_box("ArchPanel", (-0.72, 1.425, 1.14), (0.56, 0.03, 0.86), M["art_arch"], bevel=0.0, smooth=False)
-make_ellipsoid("ArchTop", (-0.72, 1.425, 1.57), (0.28, 0.016, 0.28), M["art_arch"], segments=40, rings=12)
-make_ellipsoid("ArchTopInset", (-0.72, 1.405, 1.57), (0.235, 0.01, 0.235), M["art_arch"], segments=40, rings=10)
+make_box("ArchPanel", (-0.50, 1.425, 1.14), (0.56, 0.03, 0.86), M["art_arch"], bevel=0.0, smooth=False)
+make_ellipsoid("ArchTop", (-0.50, 1.425, 1.57), (0.28, 0.016, 0.28), M["art_arch"], segments=40, rings=12)
+make_ellipsoid("ArchTopInset", (-0.50, 1.405, 1.57), (0.235, 0.01, 0.235), M["art_arch"], segments=40, rings=10)
 # wavy botanical line art on the arch
-art_pts_main = [(-0.72, 1.402, 0.78), (-0.70, 1.398, 0.96), (-0.74, 1.397, 1.15), (-0.70, 1.398, 1.34), (-0.73, 1.4, 1.56)]
+art_pts_main = [(-0.50, 1.402, 0.78), (-0.48, 1.398, 0.96), (-0.52, 1.397, 1.15), (-0.48, 1.398, 1.34), (-0.51, 1.4, 1.56)]
 make_sweep("ArtStem", art_pts_main, [0.005, 0.006, 0.006, 0.005, 0.004], M["art_line"], sides=8, samples_per_seg=8)
-for i, (lx, lz, ang) in enumerate([(-0.80, 0.92, 0.6), (-0.63, 0.98, -0.55), (-0.82, 1.10, 0.5), (-0.62, 1.18, -0.52), (-0.80, 1.28, 0.65), (-0.65, 1.38, -0.5), (-0.76, 1.48, 0.3)]):
+for i, (lx, lz, ang) in enumerate([(-0.58, 0.92, 0.6), (-0.41, 0.98, -0.55), (-0.60, 1.10, 0.5), (-0.40, 1.18, -0.52), (-0.58, 1.28, 0.65), (-0.43, 1.38, -0.5), (-0.54, 1.48, 0.3)]):
     dx = math.cos(ang) * 0.15
     dz = math.sin(ang) * 0.15
     make_sweep(f"ArtLeaf{i}", [(lx, 1.395, lz), (lx + dx * 0.55, 1.392, lz + dz * 0.55 + 0.02), (lx + dx, 1.395, lz + dz)], [0.006, 0.012, 0.003], M["art_line"], sides=8, samples_per_seg=6)
@@ -1063,13 +1118,13 @@ if "--save" in args:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SCRIPT_DIR, "cousin_player.blend"))
 
 if preview:
-    render("preview_portrait.png", (-0.30, -1.36, 1.68), (0.0, 0.0, 1.655), lens=72, fstop=3.0, res=(520, 650), samples=8)
+    render("preview_portrait.png", (-0.34, -1.42, 1.66), (0.0, 0.0, 1.64), lens=74, fstop=3.0, res=(520, 650), samples=8)
     render("preview_full.png", (-1.25, -4.25, 1.26), (0.05, -0.02, 1.0), lens=55, fstop=4.0, res=(520, 650), samples=8)
 elif "--portrait" in args:
-    render("cousin_portrait.png", (-0.30, -1.36, 1.68), (0.0, 0.0, 1.655), lens=72, fstop=2.8, res=(760, 950), samples=18)
+    render("cousin_portrait.png", (-0.34, -1.42, 1.66), (0.0, 0.0, 1.64), lens=74, fstop=2.8, res=(760, 950), samples=18)
 elif "--full" in args:
     render("cousin_fullbody.png", (-1.25, -4.25, 1.26), (0.05, -0.02, 1.0), lens=55, fstop=4.0, res=(760, 950), samples=18)
 elif "--all" in args or not args:
-    render("cousin_portrait.png", (-0.30, -1.36, 1.68), (0.0, 0.0, 1.655), lens=72, fstop=2.8, res=(760, 950), samples=18)
+    render("cousin_portrait.png", (-0.34, -1.42, 1.66), (0.0, 0.0, 1.64), lens=74, fstop=2.8, res=(760, 950), samples=18)
     render("cousin_fullbody.png", (-1.25, -4.25, 1.26), (0.05, -0.02, 1.0), lens=55, fstop=4.0, res=(760, 950), samples=18)
 print("DONE")
