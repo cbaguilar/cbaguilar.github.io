@@ -29,7 +29,8 @@ const CROUCH_SPEED = 5.6;
 const CROUCH_HEIGHT = 1.25;
 const DEATH_DURATION = 3.4;
 const RESPAWN_GRACE_SECONDS = 1.4;
-const PUNCH_POSE_SECONDS = 0.3;
+const PUNCH_POSE_SECONDS = 0.5;
+const THROW_POSE_SECONDS = 0.56;
 
 const PLAYER_CHARACTERS = [
     {
@@ -281,6 +282,8 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         mesh.metadata.landBlend = 0;
         mesh.metadata.shootPoseTime = 0;
         mesh.metadata.punchPoseTime = 0;
+        mesh.metadata.throwPoseTime = 0;
+        mesh.metadata.guardBlend = 0;
         mesh.metadata.recoil = 0;
         syncPlayerVisuals(mesh);
         mesh.metadata.equippedMesh?.setEnabled?.(false);
@@ -313,6 +316,8 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
         mesh.metadata.recoil = 0;
         mesh.metadata.shootPoseTime = 0;
         mesh.metadata.punchPoseTime = 0;
+        mesh.metadata.throwPoseTime = 0;
+        mesh.metadata.guardBlend = 0;
         mesh.metadata.crouchBlend = 0;
         mesh.metadata.jumpWasPressed = false;
         movement.copyFromFloats(0, 0, 0);
@@ -382,6 +387,13 @@ export function createPlayerController({ scene, camera, collisionWorld, terrainW
             mesh.metadata.punchCount = (mesh.metadata.punchCount ?? 0) + 1;
             mesh.metadata.punchSide = mesh.metadata.punchCount % 2 === 1 ? "R" : "L";
             mesh.metadata.punchPoseTime = PUNCH_POSE_SECONDS;
+            syncPlayerVisuals(mesh);
+        },
+        playThrowAnimation() {
+            if (mesh.metadata.death) {
+                return;
+            }
+            mesh.metadata.throwPoseTime = THROW_POSE_SECONDS;
             syncPlayerVisuals(mesh);
         },
         getMuzzlePosition() {
@@ -641,6 +653,9 @@ function createBlockHumanoid(scene, parent, camera) {
     const viewmodelFist = createViewmodelFistMesh(scene);
     viewmodelFist.parent = viewmodelRoot;
     viewmodelFist.setEnabled(false);
+    const viewmodelFistL = createViewmodelFistMesh(scene);
+    viewmodelFistL.parent = viewmodelRoot;
+    viewmodelFistL.setEnabled(false);
 
     return {
         ...playerRig,
@@ -655,10 +670,13 @@ function createBlockHumanoid(scene, parent, camera) {
         punchPoseTime: 0,
         punchCount: 0,
         punchSide: "R",
+        throwPoseTime: 0,
+        guardBlend: 0,
         rightHandSocket,
         viewmodelRoot,
         viewmodelMesh: null,
         viewmodelFist,
+        viewmodelFistL,
         firstPerson: false,
         playerActive: true,
         controlsEnabled: true,
@@ -694,8 +712,8 @@ function syncPlayerVisuals(playerMeshOrModel) {
         model.equippedMesh.setEnabled(showBody);
     }
     if (model.viewmodelRoot) {
-        const punching = (model.punchPoseTime ?? 0) > 0;
-        model.viewmodelRoot.setEnabled(fpOnFoot && Boolean(model.viewmodelMesh || (punching && model.viewmodelFist)));
+        const fistsActive = (model.punchPoseTime ?? 0) > 0 || (model.guardBlend ?? 0) > 0.02;
+        model.viewmodelRoot.setEnabled(fpOnFoot && Boolean(model.viewmodelMesh || (fistsActive && model.viewmodelFist)));
     }
 }
 
@@ -763,28 +781,96 @@ function updatePlayerViewModel(playerMesh, model) {
     }
     const fpOnFoot = Boolean(model.firstPerson && model.playerActive && model.controlsEnabled);
     const punching = (model.punchPoseTime ?? 0) > 0;
-    const punchProgress = punching ? clamp(1 - model.punchPoseTime / PUNCH_POSE_SECONDS, 0, 1) : 0;
-    const punchAmount = punching ? Math.sin(Math.PI * Math.pow(punchProgress, 0.72)) : 0;
+    const throwTime = model.throwPoseTime ?? 0;
+    const guard = fpOnFoot && !model.equippedMesh ? clamp(model.guardBlend ?? 0, 0, 1) : 0;
+    const idleTime = model.idleTime ?? 0;
 
-    if (model.viewmodelFist) {
-        const showFist = Boolean(fpOnFoot && !model.equippedMesh && punching);
-        model.viewmodelFist.setEnabled(showFist);
-        if (showFist) {
-            const sideSign = model.punchSide === "L" ? -1 : 1;
-            model.viewmodelFist.position.set(
-                0.04 - 0.16 * punchAmount * sideSign,
-                -0.03 + 0.08 * punchAmount,
-                -0.04 + 0.18 * punchAmount,
-            );
-            model.viewmodelFist.rotation.set(
-                -0.2 * punchAmount,
-                0.32 - 0.36 * punchAmount,
-                0.14 * punchAmount * sideSign,
-            );
+    const punchProgress = punching ? clamp(1 - model.punchPoseTime / PUNCH_POSE_SECONDS, 0, 1) : 0;
+    const punchPhases = punching ? getPunchPhases(punchProgress) : { windup: 0, strike: 0, followThrough: 0, presence: 0 };
+    const throwPhases = throwTime > 0 ? getThrowPhases(clamp(1 - throwTime / THROW_POSE_SECONDS, 0, 1)) : null;
+
+    const showFists = Boolean(fpOnFoot && !model.equippedMesh && (punching || guard > 0.02));
+    let fistsVisible = false;
+    let rightFistPunch = 0;
+    let leftFistPunch = 0;
+
+    if (model.viewmodelFist && model.viewmodelFistL) {
+        model.viewmodelFist.setEnabled(showFists);
+        model.viewmodelFistL.setEnabled(showFists);
+        fistsVisible = showFists;
+        if (showFists) {
+            const side = model.punchSide === "L" ? "L" : "R";
+            const idleBob = Math.sin(idleTime * 3.1) * 0.008 * guard;
+            const baseRight = { x: 0.04, y: -0.03, z: -0.04, rx: 0, ry: 0.32, rz: 0 };
+            const baseLeft = { x: -0.44, y: -0.03, z: -0.04, rx: 0, ry: -0.32, rz: 0 };
+            const guardRight = { x: -0.04, y: 0.14 + idleBob, z: -0.08, rx: -0.12, ry: 0.44, rz: 0 };
+            const guardLeft = { x: -0.46, y: 0.14 - idleBob, z: -0.08, rx: -0.12, ry: -0.44, rz: 0 };
+            let r = {
+                x: lerp(baseRight.x, guardRight.x, guard),
+                y: lerp(baseRight.y, guardRight.y, guard),
+                z: lerp(baseRight.z, guardRight.z, guard),
+                rx: lerp(baseRight.rx, guardRight.rx, guard),
+                ry: lerp(baseRight.ry, guardRight.ry, guard),
+                rz: 0,
+            };
+            let l = {
+                x: lerp(baseLeft.x, guardLeft.x, guard),
+                y: lerp(baseLeft.y, guardLeft.y, guard),
+                z: lerp(baseLeft.z, guardLeft.z, guard),
+                rx: lerp(baseLeft.rx, guardLeft.rx, guard),
+                ry: lerp(baseLeft.ry, guardLeft.ry, guard),
+                rz: 0,
+            };
+            if (punching) {
+                const wind = punchPhases.windup;
+                const strike = clamp(punchPhases.strike, 0, 1);
+                const follow = clamp(punchPhases.followThrough, 0, 1);
+                if (side === "R") {
+                    l.x = lerp(l.x, guardLeft.x, punchPhases.presence);
+                    l.y = lerp(l.y, guardLeft.y + idleBob, punchPhases.presence);
+                    l.z = lerp(l.z, guardLeft.z, punchPhases.presence);
+                    l.ry = lerp(l.ry, guardLeft.ry, punchPhases.presence);
+                    r.x += 0.12 * wind;
+                    r.y -= 0.02 * wind;
+                    r.z -= 0.14 * wind;
+                    r.ry += 0.35 * wind;
+                    r.x = lerp(r.x, -0.18, strike);
+                    r.y = lerp(r.y, 0.075, strike);
+                    r.z = lerp(r.z, 0.15, strike);
+                    r.ry = lerp(r.ry, -0.12, strike);
+                    r.rx = lerp(r.rx, -0.18, strike);
+                    r.x = lerp(r.x, -0.27, follow * strike);
+                    r.z = lerp(r.z, 0.2, follow * strike);
+                    r.ry = lerp(r.ry, -0.4, follow * strike);
+                    rightFistPunch = strike;
+                } else {
+                    r.x = lerp(r.x, guardRight.x, punchPhases.presence);
+                    r.y = lerp(r.y, guardRight.y - idleBob, punchPhases.presence);
+                    r.z = lerp(r.z, guardRight.z, punchPhases.presence);
+                    r.ry = lerp(r.ry, guardRight.ry, punchPhases.presence);
+                    l.x -= 0.12 * wind;
+                    l.y -= 0.02 * wind;
+                    l.z -= 0.14 * wind;
+                    l.ry -= 0.35 * wind;
+                    l.x = lerp(l.x, -0.32, strike);
+                    l.y = lerp(l.y, 0.075, strike);
+                    l.z = lerp(l.z, 0.15, strike);
+                    l.ry = lerp(l.ry, 0.12, strike);
+                    l.rx = lerp(l.rx, -0.18, strike);
+                    l.x = lerp(l.x, -0.23, follow * strike);
+                    l.z = lerp(l.z, 0.2, follow * strike);
+                    l.ry = lerp(l.ry, 0.4, follow * strike);
+                    leftFistPunch = strike;
+                }
+            }
+            model.viewmodelFist.position.set(r.x, r.y, r.z);
+            model.viewmodelFist.rotation.set(r.rx, r.ry, r.rz);
+            model.viewmodelFistL.position.set(l.x, l.y, l.z);
+            model.viewmodelFistL.rotation.set(l.rx, l.ry, l.rz);
         }
     }
 
-    const showViewModel = Boolean(fpOnFoot && (model.viewmodelMesh || model.viewmodelFist?.isEnabled?.()));
+    const showViewModel = Boolean(fpOnFoot && (model.viewmodelMesh || fistsVisible));
     if (model.viewmodelRoot.isEnabled() !== showViewModel) {
         model.viewmodelRoot.setEnabled(showViewModel);
     }
@@ -792,16 +878,43 @@ function updatePlayerViewModel(playerMesh, model) {
         return;
     }
 
+    // Overhand rock throw animation on the first-person rock viewmodel.
+    if (model.viewmodelMesh?.name === "viewmodelrock") {
+        if (throwPhases) {
+            const { windup, release: rel, followThrough: fol } = throwPhases;
+            let px = 0.1 * windup;
+            let py = 0.42 * windup;
+            let pz = -0.3 * windup;
+            let prx = -0.65 * windup;
+            if (rel > 0) {
+                px = lerp(px, -0.16, rel);
+                py = lerp(py, 0.06, rel);
+                pz = lerp(pz, 0.38, rel);
+                prx = lerp(prx, 0.5, rel);
+            }
+            if (fol > 0) {
+                px = lerp(px, -0.22, fol);
+                py = lerp(py, -0.18, fol);
+                pz = lerp(pz, 0.26, fol);
+            }
+            model.viewmodelMesh.position.set(0 + px, 0.02 + py, 0.02 + pz);
+            model.viewmodelMesh.rotation.set(prx, 0, 0);
+        } else {
+            model.viewmodelMesh.position.set(0, 0.02, 0.02);
+            model.viewmodelMesh.rotation.set(0, 0, 0);
+        }
+    }
+
     const recoil = model.recoil ?? 0;
-    const idleTime = model.idleTime ?? 0;
-    const fistPunch = model.viewmodelFist?.isEnabled?.() ? punchAmount : 0;
+    const fistPunch = fistsVisible ? Math.max(rightFistPunch, leftFistPunch) : 0;
+    const throwLean = throwPhases ? throwPhases.followThrough : 0;
     model.viewmodelRoot.position.set(
         0.25 + Math.sin(idleTime * 0.7) * 0.006 - fistPunch * 0.05,
-        -0.24 + Math.sin(idleTime * 1.55) * 0.004 - recoil * 0.008 - fistPunch * 0.02,
+        -0.24 + Math.sin(idleTime * 1.55) * 0.004 - recoil * 0.008 - fistPunch * 0.02 - throwLean * 0.03,
         0.6 - recoil * 0.045 - fistPunch * 0.04,
     );
     model.viewmodelRoot.rotation.set(
-        -recoil * 0.07 + Math.sin(idleTime * 1.55) * 0.006 - fistPunch * 0.04,
+        -recoil * 0.07 + Math.sin(idleTime * 1.55) * 0.006 - fistPunch * 0.04 - throwLean * 0.06,
         Math.sin(idleTime * 0.7) * 0.01,
         0,
     );
@@ -1249,6 +1362,8 @@ function applyCutscenePose(mesh, poseName) {
         playerModel.airBlend = 0;
         playerModel.landBlend = 0;
         playerModel.punchPoseTime = 0;
+        playerModel.throwPoseTime = 0;
+        playerModel.guardBlend = 0;
     }
 
     const controller = playerModel?.controller;
@@ -1301,6 +1416,7 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
 
     playerModel.shootPoseTime = Math.max(0, playerModel.shootPoseTime - deltaSeconds);
     playerModel.punchPoseTime = Math.max(0, (playerModel.punchPoseTime ?? 0) - deltaSeconds);
+    playerModel.throwPoseTime = Math.max(0, (playerModel.throwPoseTime ?? 0) - deltaSeconds);
     playerModel.recoil *= Math.exp(-13 * deltaSeconds);
     if (playerModel.recoil < 0.001) {
         playerModel.recoil = 0;
@@ -1323,6 +1439,11 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     if (playerModel.airBlend < 0.001) playerModel.airBlend = 0;
     playerModel.landBlend = (playerModel.landBlend ?? 0) * Math.exp(-7.5 * deltaSeconds);
     if (playerModel.landBlend < 0.002) playerModel.landBlend = 0;
+
+    const aimingUnarmed = isAiming() && !playerModel.equippedMesh;
+    const guardTarget = aimingUnarmed ? 1 : 0;
+    playerModel.guardBlend = (playerModel.guardBlend ?? 0) + (guardTarget - (playerModel.guardBlend ?? 0)) * (1 - Math.exp(-12 * deltaSeconds));
+    if (playerModel.guardBlend < 0.001) playerModel.guardBlend = 0;
 
     if (!playerModel.fallbackModel.isEnabled()) {
         return;
@@ -1428,24 +1549,72 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         }
     }
 
+    const guard = clamp(playerModel.guardBlend ?? 0, 0, 1);
     const punchTime = playerModel.punchPoseTime ?? 0;
-    const punchProgress = punchTime > 0 ? clamp(1 - punchTime / PUNCH_POSE_SECONDS, 0, 1) : 0;
-    const punchAmount = punchTime > 0 ? Math.sin(Math.PI * Math.pow(punchProgress, 0.72)) : 0;
+    const punchPhases = punchTime > 0
+        ? getPunchPhases(1 - punchTime / PUNCH_POSE_SECONDS)
+        : { windup: 0, strike: 0, followThrough: 0, presence: 0 };
     const punchSide = playerModel.punchSide === "L" ? "L" : "R";
-    if (punchAmount > 0.001) {
-        torsoX -= 0.1 * punchAmount;
-        const guard = punchAmount * 0.72;
+    const punchSign = punchSide === "R" ? 1 : -1;
+    const throwTime = playerModel.throwPoseTime ?? 0;
+    const throwPhases = throwTime > 0
+        ? getThrowPhases(1 - throwTime / THROW_POSE_SECONDS)
+        : { windup: 0, release: 0, followThrough: 0 };
+
+    const guardBob = Math.sin(idleTime * 3.1) * 0.025 * guard;
+    if (guard > 0.001) {
+        leftArmX = lerp(leftArmX, -1.2 + guardBob, guard);
+        rightArmX = lerp(rightArmX, -1.1 - guardBob, guard);
+        leftArmZ = lerp(leftArmZ, 0.04, guard);
+        rightArmZ = lerp(rightArmZ, -0.02, guard);
+        torsoX -= 0.07 * guard;
+    }
+
+    if (punchPhases.presence > 0.001) {
+        const { windup, strike, followThrough, presence } = punchPhases;
+        const coil = windup * (1 - Math.min(1, strike * 1.15));
+        const extend = clamp(strike, 0, 1);
+        const follow = clamp(followThrough, 0, 1);
+        const offGuard = Math.max(guard, presence);
+        const offBob = Math.sin(idleTime * 3.1) * 0.02 * offGuard;
         if (punchSide === "R") {
-            rightArmX = lerp(rightArmX, -1.56, punchAmount);
-            rightArmZ = lerp(rightArmZ, -0.12, punchAmount);
-            leftArmX = lerp(leftArmX, -0.48, guard);
-            leftArmZ = lerp(leftArmZ, 0.14, guard);
+            leftArmX = lerp(leftArmX, -1.15 + offBob, offGuard);
+            leftArmZ = lerp(leftArmZ, 0.04, offGuard);
+            rightArmX = lerp(rightArmX, 0.42, coil * 0.92);
+            rightArmZ = lerp(rightArmZ, -0.02, coil * 0.92);
+            rightArmX = lerp(rightArmX, -1.68, extend);
+            rightArmZ = lerp(rightArmZ, -0.16 - 0.24 * follow, extend);
+            if (follow > 0.001) {
+                rightArmX = lerp(rightArmX, -1.28, follow * 0.48);
+            }
         } else {
-            leftArmX = lerp(leftArmX, -1.56, punchAmount);
-            leftArmZ = lerp(leftArmZ, 0.16, punchAmount);
-            rightArmX = lerp(rightArmX, -0.42, guard);
-            rightArmZ = lerp(rightArmZ, -0.08, guard);
+            rightArmX = lerp(rightArmX, -1.06 - offBob, offGuard);
+            rightArmZ = lerp(rightArmZ, -0.02, offGuard);
+            leftArmX = lerp(leftArmX, 0.42, coil * 0.92);
+            leftArmZ = lerp(leftArmZ, 0.02, coil * 0.92);
+            leftArmX = lerp(leftArmX, -1.68, extend);
+            leftArmZ = lerp(leftArmZ, 0.16 + 0.24 * follow, extend);
+            if (follow > 0.001) {
+                leftArmX = lerp(leftArmX, -1.28, follow * 0.48);
+            }
         }
+        torsoX -= 0.10 * extend + 0.16 * follow - 0.08 * coil;
+    }
+
+    if (throwTime > 0) {
+        const wind = clamp(throwPhases.windup, 0, 1);
+        const rel = clamp(throwPhases.release, 0, 1);
+        const fol = clamp(throwPhases.followThrough, 0, 1);
+        torsoX += 0.18 * wind - 0.28 * rel - 0.14 * fol;
+        rightArmX = lerp(rightArmX, -2.38, wind);
+        rightArmZ = lerp(rightArmZ, 0.16, wind);
+        rightArmX = lerp(rightArmX, -1.34, rel);
+        rightArmZ = lerp(rightArmZ, -0.10, rel);
+        rightArmX = lerp(rightArmX, -0.42, fol * 0.85);
+        rightArmZ = lerp(rightArmZ, -0.28, fol * 0.85);
+        leftArmX = lerp(leftArmX, -1.08, Math.max(wind, rel));
+        leftArmZ = lerp(leftArmZ, 0.12, Math.max(wind, rel));
+        leftArmX = lerp(leftArmX, -0.52, fol * 0.8);
     }
 
     if (playerModel.usesImportedSkeleton || playerModel.usesCousinSkeleton) {
@@ -1462,24 +1631,46 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         return;
     }
     controller.resetPose();
-    const punchTwist = punchAmount * (punchSide === "R" ? 0.16 : -0.16);
-    controller.add("spine", torsoX * 0.55, sway * 0.018 * idleWeight + punchTwist, sway * 0.018 * idleWeight);
-    controller.add("chest", torsoX * 0.45 - 0.014 * idleWeight + 0.018 * breathe * idleWeight, punchTwist * 0.55, 0);
-    controller.add("head", -playerModel.aimPitch * 0.3 * aimBlend - torsoX * 0.25 + breathe * 0.012 * idleWeight, micro * 0.1 * idleWeight - punchTwist * 0.8, Math.sin(idleTime * 0.55) * 0.02 * idleWeight);
+    const punchTwist = (0.42 * punchPhases.followThrough - 0.26 * punchPhases.windup) * punchSign;
+    const throwTwist = -0.24 * throwPhases.windup + 0.34 * throwPhases.release + 0.16 * throwPhases.followThrough;
+    const torsoTwist = punchTwist + throwTwist;
+    controller.add("hips", 0, torsoTwist * 0.3, 0);
+    controller.add("spine", torsoX * 0.55, sway * 0.018 * idleWeight + torsoTwist * 0.55, sway * 0.018 * idleWeight);
+    controller.add("chest", torsoX * 0.45 - 0.014 * idleWeight + 0.018 * breathe * idleWeight, torsoTwist * 0.75, 0);
+    controller.add("head", -playerModel.aimPitch * 0.3 * aimBlend - torsoX * 0.25 + breathe * 0.012 * idleWeight, micro * 0.1 * idleWeight - torsoTwist * 0.65, Math.sin(idleTime * 0.55) * 0.02 * idleWeight);
     controller.add("upperArmL", leftArmX, 0, leftArmZ);
     controller.add("upperArmR", rightArmX, 0, rightArmZ);
     const elbowBendL = 0.16 + Math.max(0, -leftArmX) * 0.42;
     const elbowBendR = 0.16 + Math.max(0, -rightArmX) * 0.42;
     let finalElbowL = elbowBendL;
     let finalElbowR = elbowBendR;
-    if (punchAmount > 0.001) {
+    if (guard > 0.001) {
+        finalElbowL = lerp(finalElbowL, 2.08, guard);
+        finalElbowR = lerp(finalElbowR, 2.16, guard);
+    }
+    if (punchPhases.presence > 0.001) {
+        const windup = punchPhases.windup;
+        const extend = clamp(punchPhases.strike, 0, 1);
+        const presence = punchPhases.presence;
         if (punchSide === "R") {
-            finalElbowR = lerp(elbowBendR, 0.12, punchAmount);
-            finalElbowL = lerp(elbowBendL, 1.0, punchAmount * 0.72);
+            finalElbowL = lerp(finalElbowL, 2.05, presence);
+            finalElbowR = lerp(finalElbowR, 2.25, Math.max(0, windup - extend));
+            finalElbowR = lerp(finalElbowR, 0.04, extend);
         } else {
-            finalElbowL = lerp(elbowBendL, 0.12, punchAmount);
-            finalElbowR = lerp(elbowBendR, 1.0, punchAmount * 0.72);
+            finalElbowR = lerp(finalElbowR, 2.05, presence);
+            finalElbowL = lerp(finalElbowL, 2.25, Math.max(0, windup - extend));
+            finalElbowL = lerp(finalElbowL, 0.04, extend);
         }
+    }
+    if (throwTime > 0) {
+        const wind = clamp(throwPhases.windup, 0, 1);
+        const rel = clamp(throwPhases.release, 0, 1);
+        const fol = clamp(throwPhases.followThrough, 0, 1);
+        finalElbowR = lerp(finalElbowR, 1.55, wind);
+        finalElbowR = lerp(finalElbowR, 0.06, rel);
+        finalElbowR = lerp(finalElbowR, 0.34, fol * 0.9);
+        finalElbowL = lerp(finalElbowL, 0.7, wind);
+        finalElbowL = lerp(finalElbowL, 0.34, rel);
     }
     controller.add("forearmL", -finalElbowL, 0, -leftArmZ * 0.4);
     controller.add("forearmR", -finalElbowR, 0, -rightArmZ * 0.4);
@@ -1520,6 +1711,42 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
         thighLZ -= 0.05 * land;
         thighRZ += 0.05 * land;
     }
+    if (guard > 0.001) {
+        thighLX += 0.12 * guard;
+        thighRX += 0.1 * guard;
+        shinLX += 0.24 * guard;
+        shinRX += 0.2 * guard;
+        footLX += 0.08 * guard;
+        footRX += 0.065 * guard;
+        thighLZ -= 0.07 * guard;
+        thighRZ += 0.07 * guard;
+    }
+    if (punchPhases.presence > 0.001) {
+        const weight = (punchPhases.strike + punchPhases.followThrough) * 0.5;
+        thighLX += 0.06 * weight;
+        shinLX += 0.12 * weight;
+        footLX += 0.045 * weight;
+        thighRX += 0.04 * weight;
+        shinRX += 0.09 * weight;
+        footRX += 0.03 * weight;
+        thighLZ -= 0.04 * punchPhases.presence;
+        thighRZ += 0.04 * punchPhases.presence;
+    }
+    const throwStance = Math.max(
+        throwPhases.windup * 0.55,
+        throwPhases.release,
+        throwPhases.followThrough,
+    );
+    if (throwStance > 0.001) {
+        thighLX += 0.08 * throwStance;
+        shinLX += 0.16 * throwStance;
+        footLX += 0.06 * throwStance;
+        thighRX += 0.05 * throwStance;
+        shinRX += 0.1 * throwStance;
+        footRX += 0.04 * throwStance;
+        thighLZ -= 0.05 * throwStance;
+        thighRZ += 0.05 * throwStance;
+    }
     controller.add("thighL", thighLX, 0, thighLZ);
     controller.add("thighR", thighRX, 0, thighRZ);
     controller.add("shinL", shinLX, 0, 0);
@@ -1531,13 +1758,79 @@ function updateBlockHumanoid(playerModel, movement, deltaSeconds, crouching = fa
     // and bring the support hand in under the grip while aiming.
     const aimNow = playerModel.aimBlend ?? 0;
     const shootNow = playerModel.shootBlend ?? 0;
-    controller.add("handR", shootNow * 0.24 + aimNow * 0.44, 0, 0);
-    controller.add("handL", aimNow * 0.36, 0, 0);
+    controller.add("handR", shootNow * 0.24 + aimNow * 0.44 + guard * 0.3 + (punchSide === "R" ? punchPhases.presence * 0.14 : 0) + throwPhases.release * 0.22, 0, 0);
+    controller.add("handL", aimNow * 0.36 + guard * 0.3 + (punchSide === "L" ? punchPhases.presence * 0.14 : 0), 0, 0);
 
     if (playerModel.usesImportedSkeleton || playerModel.usesCousinSkeleton) {
-        controller.setHipsDrop?.(-0.27 * crouch - 0.24 * land - 0.025 * punchAmount);
+        const punchDrop = Math.max(punchPhases.windup * 0.5, punchPhases.followThrough) * 0.05;
+        controller.setHipsDrop?.(-0.27 * crouch - 0.24 * land - 0.05 * guard - punchDrop - 0.045 * throwStance);
     }
     controller.flushPose(0);
+}
+
+function getPunchPhases(progress) {
+    const p = clamp(progress, 0, 1);
+    const easeOutQuad = (t) => 1 - (1 - clamp(t, 0, 1)) ** 2;
+    const easeInOutQuad = (t) => {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 2 * x * x : 1 - ((-2 * x + 2) ** 2) / 2;
+    };
+    const easeOutCubic = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
+    const windup = p < 0.24
+        ? easeOutCubic(p / 0.24)
+        : p < 0.4
+            ? 1 - easeInOutQuad((p - 0.24) / 0.16)
+            : 0;
+    const strike = p < 0.24
+        ? 0
+        : p < 0.54
+            ? easeOutCubic((p - 0.24) / 0.3)
+            : p < 0.8
+                ? 1
+                : 1 - easeInOutQuad((p - 0.8) / 0.2);
+    const followThrough = p < 0.24
+        ? 0
+        : p < 0.6
+            ? easeOutCubic((p - 0.24) / 0.36)
+            : p < 0.86
+                ? 1
+                : 1 - easeInOutQuad((p - 0.86) / 0.14);
+    return {
+        windup,
+        strike,
+        followThrough,
+        release: strike,
+        presence: clamp(windup + strike + followThrough, 0, 1),
+    };
+}
+
+function getThrowPhases(progress) {
+    const p = clamp(progress, 0, 1);
+    const easeOutCubic = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
+    const easeInOutQuad = (t) => {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 2 * x * x : 1 - ((-2 * x + 2) ** 2) / 2;
+    };
+    const windup = p < 0.38
+        ? easeOutCubic(p / 0.38)
+        : p < 0.5
+            ? 1 - easeInOutQuad((p - 0.38) / 0.12)
+            : 0;
+    const release = p < 0.38
+        ? 0
+        : p < 0.56
+            ? easeOutCubic((p - 0.38) / 0.18)
+            : p < 0.74
+                ? 1
+                : 1 - easeInOutQuad((p - 0.74) / 0.26);
+    const followThrough = p < 0.38
+        ? 0
+        : p < 0.64
+            ? easeOutCubic((p - 0.38) / 0.26)
+            : p < 0.84
+                ? 1
+                : 1 - easeInOutQuad((p - 0.84) / 0.16);
+    return { windup, release, followThrough };
 }
 
 function clamp(value, min, max) {

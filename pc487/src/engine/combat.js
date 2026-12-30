@@ -18,7 +18,7 @@ const PISTOL_AIM_ASSIST_RADIUS = 1.15;
 const ROCK_AIM_ASSIST_RADIUS = 1.85;
 const PUNCH_DAMAGE = 14;
 const PUNCH_RANGE = 2.35;
-const PUNCH_COOLDOWN_SECONDS = 0.36;
+const PUNCH_COOLDOWN_SECONDS = 0.5;
 const PUNCH_CONE_DOT = 0.35;
 
 export function createCombatSystem({ scene, playerController, vehicleController, itemSystem, npcSystem, audioSystem, onPromptChange, collisionWorld = null, terrain = null }) {
@@ -205,10 +205,13 @@ function updateCombat({ scene, playerController, vehicleController, itemSystem, 
             : blocked
                 ? environmentHit.point
                 : shot.origin.add(shot.direction.scale(weapon.range));
-        createRockProjectile(scene, shot.origin, projectileEnd, Boolean(hit));
-        if (blocked) {
-            spawnBulletImpact(scene, environmentHit.point, [0.65, 0.62, 0.55]);
-        }
+        // Let the overhand wind-up reach release before the rock leaves the hand.
+        window.setTimeout(() => {
+            createRockProjectile(scene, shot.origin, projectileEnd, Boolean(hit));
+            if (blocked) {
+                spawnBulletImpact(scene, environmentHit.point, [0.65, 0.62, 0.55]);
+            }
+        }, 175);
     } else {
         createStickSwing(scene, shot.origin, shot.direction, Boolean(hit));
     }
@@ -364,7 +367,11 @@ function getActiveShooter({ scene, playerController, vehicleController, npcSyste
 
         return {
             animate() {
-                playerController.playShootAnimation();
+                if (weapon.id === "rock") {
+                    playerController.playThrowAnimation?.();
+                } else {
+                    playerController.playShootAnimation();
+                }
             },
             getShotVector() {
                 return { origin, direction };
