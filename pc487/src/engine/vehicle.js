@@ -812,8 +812,10 @@ function updateSteeringWheelVisual(mesh, movement) {
         return;
     }
     steering.angle = target;
+    // The exported SteeringWheelPivot has its steering axis on local -Z (the Blender
+    // basis maps the wheel normal there after glTF Y-up conversion).
     steering.node.rotationQuaternion = steering.baseRotation.multiply(
-        BABYLON.Quaternion.RotationAxis(BABYLON.Axis.Y, target),
+        BABYLON.Quaternion.RotationAxis(BABYLON.Axis.Z, -target),
     );
 }
 

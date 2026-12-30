@@ -167,6 +167,7 @@ export function createPc487App({ canvas, havok = null }) {
 
         sceneState.playerController.setActive(true);
         sceneState.vehicleFirstPerson = false;
+        sceneState.pointerLockController?.exit();
         syncViewToggleButtons(sceneState.playerController.firstPerson);
         playerMesh.position.set(
             clamp(target.x, -86, 86),
@@ -199,6 +200,7 @@ export function createPc487App({ canvas, havok = null }) {
         sceneState.traversalCourseController.dispose();
         sceneState.cameraRegionController.dispose();
         sceneState.gui2d.dispose();
+        sceneState.pointerLockController?.dispose();
         sceneState.npcSystem.dispose();
         sceneState.itemSystem.dispose();
         sceneState.playerController.dispose();
@@ -222,6 +224,9 @@ export function createPc487App({ canvas, havok = null }) {
         },
         get vehicleFirstPerson() {
             return Boolean(sceneState.vehicleFirstPerson);
+        },
+        get mouseLookLocked() {
+            return Boolean(sceneState.mouseLookLocked);
         },
         setPlayerCharacter(characterId) {
             return switchPlayerCharacter(sceneState, characterId);
@@ -314,6 +319,8 @@ function createScene(engine, canvas, havok = null) {
         firstPersonEye: null,
         toggleFirstPerson: null,
         vehicleFirstPerson: false,
+        pointerLockController: null,
+        mouseLookLocked: false,
         roads: [],
         buildings: [],
     };
@@ -418,6 +425,7 @@ function createScene(engine, canvas, havok = null) {
     });
     sceneState.dispose = createInteractionController(sceneState);
     sceneState.traversalCourseController = createTraversalCourseController(sceneState);
+    sceneState.pointerLockController = createPointerLockController(sceneState);
     sceneState.cameraRegionController = createCameraRegionController(sceneState);
     sceneState.toggleFirstPerson = (next) => setFirstPersonView(sceneState, next);
     sceneState.cyclePlayerCharacter = () => cyclePlayerCharacter(sceneState);
@@ -453,6 +461,10 @@ function configureCameraPointerControls(camera, canvas) {
 
     canvas.addEventListener("pointerdown", (event) => {
         if (event.button !== 2) {
+            return;
+        }
+        if (document.pointerLockElement === canvas) {
+            event.preventDefault();
             return;
         }
 
@@ -570,6 +582,11 @@ function setFirstPersonView(sceneState, next, options = {}) {
         const enabled = typeof next === "boolean" ? next : !current;
         sceneState.vehicleFirstPerson = enabled;
         syncViewToggleButtons(enabled);
+        if (enabled) {
+            sceneState.pointerLockController?.request();
+        } else {
+            sceneState.pointerLockController?.exit();
+        }
         if (!options.silent) {
             updateInteractionPrompt(enabled ? "Cockpit view (V to switch back)" : "Chase camera", { holdMs: 1100 });
         }
@@ -581,10 +598,176 @@ function setFirstPersonView(sceneState, next, options = {}) {
     const enabled = requested && !sceneState.playerController.isDead;
     sceneState.playerController.setFirstPerson(enabled);
     syncViewToggleButtons(enabled);
+    if (enabled) {
+        sceneState.pointerLockController?.request();
+    } else {
+        sceneState.pointerLockController?.exit();
+    }
     if (!options.silent && !sceneState.playerController.isDead) {
         updateInteractionPrompt(enabled ? "First-person view (V to switch back)" : "Third-person view", { holdMs: 1100 });
     }
     return enabled;
+}
+
+function createPointerLockController(sceneState) {
+    const canvas = sceneState.scene.getEngine().getRenderingCanvas();
+    const sensitivity = 0.0022;
+    let locked = false;
+    let lockCooldownUntil = 0;
+
+    function isTouchOnlyDevice() {
+        return Boolean(
+            navigator.maxTouchPoints > 0
+            && window.matchMedia?.("(pointer: coarse)").matches,
+        );
+    }
+
+    function isLookActive() {
+        if (sceneState.cutsceneSystem?.active) {
+            return false;
+        }
+        const player = sceneState.playerController;
+        const vehicle = sceneState.vehicleController;
+        if (player?.isDead) {
+            return false;
+        }
+        if (vehicle?.active) {
+            return Boolean(
+                sceneState.vehicleFirstPerson
+                && vehicle.mesh?.metadata?.driverEye
+                && !sceneState.aircraftController?.active
+                && !sceneState.npcSystem?.activeMount
+            );
+        }
+        return Boolean(
+            player?.active
+            && player.firstPerson
+            && player.controlsEnabled
+            && !sceneState.aircraftController?.active
+            && !sceneState.npcSystem?.activeMount
+        );
+    }
+
+    function request() {
+        if (!canvas || !isLookActive() || isTouchOnlyDevice()) {
+            return;
+        }
+        if (performance.now() < lockCooldownUntil) {
+            return;
+        }
+        if (document.pointerLockElement === canvas) {
+            return;
+        }
+        if (typeof canvas.requestPointerLock !== "function") {
+            return;
+        }
+        try {
+            const result = canvas.requestPointerLock();
+            if (result?.catch) {
+                result.catch(() => {});
+            }
+        } catch {
+            // Pointer lock is unavailable (e.g. synthetic event or restricted browser); drag look still works.
+        }
+    }
+
+    function exit() {
+        if (document.pointerLockElement) {
+            try {
+                document.exitPointerLock?.();
+            } catch {
+                // ignore
+            }
+        }
+    }
+
+    function onPointerLockChange() {
+        const nowLocked = document.pointerLockElement === canvas;
+        const wasLocked = locked;
+        locked = nowLocked;
+        sceneState.mouseLookLocked = locked;
+        if (locked) {
+            lockCooldownUntil = 0;
+        } else if (wasLocked && isLookActive()) {
+            updateInteractionPrompt("Mouse released - click the view to recapture", { holdMs: 1400 });
+        }
+    }
+
+    function onPointerLockError() {
+        lockCooldownUntil = performance.now() + 900;
+        if (isLookActive()) {
+            updateInteractionPrompt("Click the view to capture the mouse (or right-drag to look)", { holdMs: 1600 });
+        }
+    }
+
+    function onMouseMove(event) {
+        if (!locked || !isLookActive()) {
+            return;
+        }
+        const dx = event.movementX || 0;
+        const dy = event.movementY || 0;
+        if (dx === 0 && dy === 0) {
+            return;
+        }
+        const camera = sceneState.camera;
+        camera.alpha -= dx * sensitivity;
+        camera.beta = clamp(
+            camera.beta - dy * sensitivity,
+            camera.lowerBetaLimit,
+            camera.upperBetaLimit,
+        );
+    }
+
+    function onPointerDownCapture(event) {
+        if (event.target !== canvas || event.pointerType === "touch") {
+            return;
+        }
+        if (!isLookActive() || document.pointerLockElement === canvas) {
+            return;
+        }
+        // First click in unlocked first-person captures the mouse instead of firing/dragging.
+        if (isTouchOnlyDevice() || typeof canvas.requestPointerLock !== "function") {
+            return;
+        }
+        if (performance.now() < lockCooldownUntil) {
+            return;
+        }
+        request();
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+    }
+
+    const observer = sceneState.scene.onBeforeRenderObservable.add(() => {
+        if (locked && !isLookActive()) {
+            exit();
+        }
+    });
+
+    document.addEventListener("pointerlockchange", onPointerLockChange);
+    document.addEventListener("pointerlockerror", onPointerLockError);
+    document.addEventListener("mousemove", onMouseMove, { passive: true });
+    if (canvas) {
+        window.addEventListener("pointerdown", onPointerDownCapture, true);
+    }
+
+    return {
+        request,
+        exit,
+        get locked() {
+            return locked;
+        },
+        dispose() {
+            exit();
+            sceneState.scene.onBeforeRenderObservable.remove(observer);
+            document.removeEventListener("pointerlockchange", onPointerLockChange);
+            document.removeEventListener("pointerlockerror", onPointerLockError);
+            document.removeEventListener("mousemove", onMouseMove);
+            if (canvas) {
+                window.removeEventListener("pointerdown", onPointerDownCapture, true);
+            }
+        },
+    };
 }
 
 function createCameraRegionController(sceneState) {
@@ -1024,6 +1207,7 @@ function createTestControls(sceneState) {
         enterVehicle() {
             sceneState.playerController.setActive(false);
             sceneState.vehicleFirstPerson = false;
+            sceneState.pointerLockController?.exit();
             syncViewToggleButtons(false);
             sceneState.vehicleController.enter(sceneState.vehicleController.primary);
             sceneState.camera.lockedTarget = sceneState.vehicleController.mesh;
@@ -1281,6 +1465,7 @@ function createInteractionController(sceneState) {
         }
         sceneState.playerController.setActive(false);
         sceneState.vehicleFirstPerson = false;
+        sceneState.pointerLockController?.exit();
         syncViewToggleButtons(false);
         sceneState.camera.lockedTarget = sceneState.vehicleController.mesh;
         applyCameraMode(sceneState.camera, "vehicle");
@@ -1324,8 +1509,12 @@ function createInteractionController(sceneState) {
     function exitVehicle() {
         sceneState.vehicleController.exit(sceneState.playerController.mesh);
         sceneState.vehicleFirstPerson = false;
+        sceneState.pointerLockController?.exit();
         sceneState.playerController.setActive(true);
         syncViewToggleButtons(sceneState.playerController.firstPerson);
+        if (sceneState.playerController.firstPerson) {
+            sceneState.pointerLockController?.request();
+        }
         sceneState.camera.lockedTarget = sceneState.playerController.mesh;
         applyCameraMode(sceneState.camera, getPedestrianCameraMode(sceneState.playerController.mesh));
         gameShell?.classList.remove("is-driving");
