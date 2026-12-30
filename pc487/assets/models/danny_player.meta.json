@@ -1,0 +1,174 @@
+{
+  "character": "Danny",
+  "source": "pc487/blender/danny_player.py",
+  "reference_outfit": "neon lime-green alien onesie (hood up), cream zip, charcoal tee, chest sunglasses, black watch, washed-black backpack, black/lime sneakers",
+  "rest_pose": "A-pose (arms ~35 deg from body), facing -Y in Blender, Y-up in glTF",
+  "height_m": 2.07,
+  "meshes": {
+    "Danny_Character": {
+      "tris_before": 117280,
+      "tris_after": 26295,
+      "materials": 1,
+      "groups": {
+        "Body": {
+          "tris_before": 42588,
+          "tris_after": 8296
+        },
+        "Clothes": {
+          "tris_before": 38230,
+          "tris_after": 8499
+        },
+        "Hair": {
+          "tris_before": 36462,
+          "tris_after": 9500
+        }
+      }
+    },
+    "Danny_Pistol": {
+      "tris_before": 4628,
+      "tris_after": 1080,
+      "materials": 1,
+      "prop": "black canvas backpack (handL hideable slot)"
+    }
+  },
+  "total_tris": 27375,
+  "bones": [
+    "hips",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upperArmL",
+    "forearmL",
+    "handL",
+    "upperArmR",
+    "forearmR",
+    "handR",
+    "thighL",
+    "shinL",
+    "footL",
+    "thighR",
+    "shinR",
+    "footR"
+  ],
+  "bone_count": 17,
+  "skeleton": "DannyPlayerRig",
+  "vertex_color_attribute": "Col (CORNER, FLOAT_COLOR, linear RGBA)",
+  "game_material": "Danny_VertexColor",
+  "prop_slot": {
+    "node": "Danny_Pistol",
+    "hand_bone": "handL",
+    "contents": "washed-black canvas backpack with brown leather patches/pulls (the photo prop; no firearm appears in the reference photos)",
+    "hideable": true
+  },
+  "weight_stats": {
+    "Danny_Character": {
+      "verts": 14329,
+      "bad_groups": [],
+      "unweighted": 0,
+      "non_normalized": 0
+    },
+    "Danny_Pistol": {
+      "verts": 588,
+      "bad_groups": [],
+      "unweighted": 0,
+      "non_normalized": 0
+    }
+  },
+  "deform_test": {
+    "hand_move_m": 0.193,
+    "bag_move_m": 0.411,
+    "leg_move_m": 0.319
+  },
+  "glb": {
+    "file_bytes": 961096,
+    "bytes_mb": 0.917,
+    "nodes": 20,
+    "node_names": [
+      "head",
+      "neck",
+      "handL",
+      "forearmL",
+      "upperArmL",
+      "handR",
+      "forearmR",
+      "upperArmR",
+      "chest",
+      "spine",
+      "footL",
+      "shinL",
+      "thighL",
+      "footR",
+      "shinR",
+      "thighR",
+      "hips",
+      "Danny_Character",
+      "Danny_Pistol",
+      "DannyPlayerRig"
+    ],
+    "meshes": 2,
+    "mesh_names": [
+      "Danny_Character",
+      "Danny_Pistol"
+    ],
+    "skins": 1,
+    "joints": 17,
+    "joint_names": [
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "upperArmL",
+      "forearmL",
+      "handL",
+      "upperArmR",
+      "forearmR",
+      "handR",
+      "thighL",
+      "shinL",
+      "footL",
+      "thighR",
+      "shinR",
+      "footR"
+    ],
+    "materials": 1,
+    "material_names": [
+      "Danny_VertexColor"
+    ],
+    "primitives": [
+      {
+        "mesh": "Danny_Character",
+        "attributes": [
+          "COLOR_0",
+          "JOINTS_0",
+          "NORMAL",
+          "POSITION",
+          "WEIGHTS_0"
+        ],
+        "material": 0,
+        "tris": 25981,
+        "has_color0": true
+      },
+      {
+        "mesh": "Danny_Pistol",
+        "attributes": [
+          "COLOR_0",
+          "JOINTS_0",
+          "NORMAL",
+          "POSITION",
+          "WEIGHTS_0"
+        ],
+        "material": 0,
+        "tris": 1080,
+        "has_color0": true
+      }
+    ],
+    "animations": 0,
+    "total_tris": 27061
+  },
+  "notes": [
+    "Named *_Pistol to match the PC487 two-mesh export convention; it is the hideable handL prop slot and contains Danny's backpack.",
+    "High-res source scene keeps the rich procedural materials; the game export bakes material base colors into vertex colors and uses one material per mesh."
+  ]
+}
