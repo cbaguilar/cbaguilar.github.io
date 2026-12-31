@@ -13,6 +13,7 @@ import { loadCousinPlayerModel } from "./cousinPlayerModel.js";
 import { loadDannyPlayerModel } from "./dannyPlayerModel.js";
 import { loadChristianPlayerModel } from "./christianPlayerModel.js";
 import { loadTimPlayerModel } from "./timPlayerModel.js";
+import { loadDrakePlayerModel } from "./drakePlayerModel.js";
 
 const PLAYER_HEIGHT = 2;
 const PLAYER_HALF_HEIGHT = PLAYER_HEIGHT / 2;
@@ -49,6 +50,14 @@ const PLAYER_CHARACTERS = [
         source: "tim_glb",
         aliases: ["timothy", "timmy"],
         loader: loadTimPlayerModel,
+    },
+    {
+        id: "drake",
+        label: "CDL Drizzy",
+        shortLabel: "CDL Drizzy",
+        source: "drake_glb",
+        aliases: ["drake", "drizzy", "cdldrizzy", "cdl", "aubrey"],
+        loader: loadDrakePlayerModel,
     },
     {
         id: "danny",

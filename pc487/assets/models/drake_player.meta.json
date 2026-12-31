@@ -1,0 +1,234 @@
+{
+  "character": "Drake 'CDL Drizzy'",
+  "source": "pc487/blender/drake_player.py",
+  "reference_outfit": "CDL / CEMEX construction hi-vis uniform: lime-yellow Class 3 long-sleeve work shirt with silver reflective bands and braces, CEMEX chest patch and blue back wordmark, navy collar/cuffs and trousers with reflective leg bands, wheat nubuck work boots, white CEMEX hard hat, gold chain + owl medallion, gold watch",
+  "likeness_notes": "Stylized public-figure likeness of Drake (Toronto rapper): medium warm-brown skin, full lined black beard, buzz cut/low fade under hard hat, dark brown eyes, broad nose, full lips, gold owl pendant and ear studs. CDL Drizzy truck-driver / CEMEX hi-vis concept requested by the user.",
+  "rest_pose": "A-pose (arms relaxed down/out ~30 deg), built directly in bind pose; facing -Y in Blender, Y-up +Z-forward in glTF",
+  "height_m": {
+    "nominal_hardhat_top": 1.913,
+    "runtime_scale": 1.06,
+    "in_game_hardhat_top_m": 2.028,
+    "nominal_eye_line": 1.654
+  },
+  "landmarks_m": {
+    "hip_joint": 0.915,
+    "shoulder_joint": 1.432,
+    "eye_line": 1.654,
+    "head_height_chin_to_crown": 0.252,
+    "sole_z": 0.0
+  },
+  "meshes": {
+    "Drake_Character": {
+      "tris_before": 97425,
+      "tris_after": 25399,
+      "materials": 1,
+      "groups": {
+        "Body": {
+          "tris_before": 38992,
+          "tris_after": 7200
+        },
+        "Clothes": {
+          "tris_before": 42650,
+          "tris_after": 12199
+        },
+        "Headwear": {
+          "tris_before": 15783,
+          "tris_after": 6000
+        }
+      }
+    },
+    "Drake_Pistol": {
+      "tris_before": 1508,
+      "tris_after": 900,
+      "materials": 1,
+      "prop": "compact pistol, hidden in gameplay / weighted to handR"
+    }
+  },
+  "total_tris": 26299,
+  "bones": [
+    "hips",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upperArmL",
+    "forearmL",
+    "handL",
+    "upperArmR",
+    "forearmR",
+    "handR",
+    "thighL",
+    "shinL",
+    "footL",
+    "thighR",
+    "shinR",
+    "footR"
+  ],
+  "bone_count": 17,
+  "skeleton": "DrakePlayerRig",
+  "vertex_color_attribute": "Col (CORNER, FLOAT_COLOR, linear RGBA)",
+  "game_materials": {
+    "character": "Drake_VertexColor",
+    "prop": "Drake_PistolMaterial"
+  },
+  "prop_slot": {
+    "node": "Drake_Pistol",
+    "hand_bone": "handR",
+    "hideable": true,
+    "contents": "compact stylized pistol prop (hidden in gameplay; PC487 equips its own weapon meshes)"
+  },
+  "weight_stats": {
+    "Drake_Character": {
+      "verts": 13353,
+      "bad_groups": [],
+      "unweighted": 0,
+      "non_normalized": 0,
+      "max_influences": 3
+    },
+    "Drake_Pistol": {
+      "verts": 472,
+      "bad_groups": [],
+      "unweighted": 0,
+      "non_normalized": 0,
+      "max_influences": 1
+    }
+  },
+  "deform_test": {
+    "handR_move_m": 0.222,
+    "shoeL_move_m": 0.515,
+    "hat_move_m": 0.053
+  },
+  "glb": {
+    "file_bytes": 884440,
+    "bytes_mb": 0.843,
+    "nodes": 20,
+    "node_names": [
+      "head",
+      "neck",
+      "handL",
+      "forearmL",
+      "upperArmL",
+      "handR",
+      "forearmR",
+      "upperArmR",
+      "chest",
+      "spine",
+      "footL",
+      "shinL",
+      "thighL",
+      "footR",
+      "shinR",
+      "thighR",
+      "hips",
+      "Drake_Character",
+      "Drake_Pistol",
+      "DrakePlayerRig"
+    ],
+    "meshes": 2,
+    "mesh_names": [
+      "Drake_Character",
+      "Drake_Pistol"
+    ],
+    "skins": 1,
+    "joints": 17,
+    "joint_names": [
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "upperArmL",
+      "forearmL",
+      "handL",
+      "upperArmR",
+      "forearmR",
+      "handR",
+      "thighL",
+      "shinL",
+      "footL",
+      "thighR",
+      "shinR",
+      "footR"
+    ],
+    "materials": 2,
+    "material_names": [
+      "Drake_VertexColor",
+      "Drake_PistolMaterial"
+    ],
+    "primitives": [
+      {
+        "mesh": "Drake_Character",
+        "attributes": [
+          "COLOR_0",
+          "JOINTS_0",
+          "NORMAL",
+          "POSITION",
+          "WEIGHTS_0"
+        ],
+        "material": 0,
+        "tris": 25399,
+        "has_color0": true
+      },
+      {
+        "mesh": "Drake_Pistol",
+        "attributes": [
+          "COLOR_0",
+          "JOINTS_0",
+          "NORMAL",
+          "POSITION",
+          "WEIGHTS_0"
+        ],
+        "material": 1,
+        "tris": 900,
+        "has_color0": true
+      }
+    ],
+    "animations": 0,
+    "textures": 0,
+    "images": 0,
+    "total_tris": 26299
+  },
+  "notes": [
+    "Added to pc487/src/engine/player.js PLAYER_CHARACTERS via drakePlayerModel.js; Christian stays the default/primary player, CDL Drizzy is selectable with the PC: button / P key or ?player=drake.",
+    "Public-figure likeness is a respectful stylized caricature for a playable game character; CEMEX wordmark and red/blue slash mark are used as diegetic workwear/hat branding.",
+    "No textures, image maps, transparency or alpha cards; one vertex-colored opaque PBR material per mesh, COLOR_0 on both primitives.",
+    "Hero renders use a temporary armature pose that is cleared before saving the high-res blend, game blend and GLB."
+  ],
+  "qa": {
+    "environment": "Firefox Wayland kiosk (port 9222), 1280x800, live http://127.0.0.1:5173/pc487/",
+    "default_spawn": "Christian remains default on /pc487/; roster order is Christian -> Tim -> CDL Drizzy -> Danny -> Benji; ?player=drake (aliases drizzy/cdldrizzy/cdl/aubrey) spawns CDL Drizzy directly.",
+    "kiosk_fps_idle": {
+      "drake_steady": 60.3,
+      "drake_first": 60.16,
+      "christian": 60.05,
+      "tim": 60.09,
+      "danny": 60.12,
+      "benji": 60.14
+    },
+    "draw_calls_per_frame_same_view": {
+      "drake_steady": 35,
+      "christian": 35.2,
+      "danny": 35,
+      "benji": 35,
+      "note": "35 draw calls for CDL Drizzy in both samples, matching the other PCs at the same idle view; one transient Tim sample showed 47 while the dynamic world was streaming, not attributable to the character asset."
+    },
+    "normal_load_console": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "fallback_test": "corrupt drake_player.glb on ?player=drake -> loader warning, automatic fallback to christian_glb (17 bones, enabled)",
+    "verified_states": [
+      "spawn as CDL Drizzy via ?player=drake at ~2.03 m, soles on ground",
+      "idle front/back/side with legible CEMEX hard-hat and back prints",
+      "pistol idle hangs down + aim + fire (shotsFired +1)",
+      "crouch/uncrouch with hips drop",
+      "walk/run/jump/landing",
+      "stick/rock/AK/pistol mounts in right hand",
+      "first-person hide/viewmodel/restore",
+      "cutscene lying + dazed poses",
+      "death overlay then respawn at origin (0,1,0), health 100, model intact",
+      "vehicle teleport -> E enter hides character -> E exit restores character",
+      "live switcher CDL Drizzy -> Christian -> Tim -> Danny -> Benji -> CDL Drizzy"
+    ]
+  }
+}
